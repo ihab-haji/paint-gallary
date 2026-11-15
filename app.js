@@ -32,6 +32,9 @@
 		{id: 'monkey', cover: 'assets/monkey.svg', icon: '🐒'},
 		{id: 'water', cover: 'assets/water.svg', icon: '💦'},
 		{id: 'balloon', cover: 'assets/balloon.webp', icon: '🎈'},
+		{id: 'freeze', cover: 'assets/freeze.webp', icon: '🚦'},
+		{id: 'bricks', cover: 'assets/bricks.webp', icon: '🧱'},
+		{id: 'brawl', cover: 'assets/brawl.webp', icon: '🥊'},
 		{id: 'puzzle', cover: 'assets/puzzle.svg', icon: '🧩'},
 		{id: 'album', cover: 'assets/album.svg', icon: '📸'},
 		{id: 'board', cover: 'assets/board.svg', icon: '🪄'},
@@ -70,6 +73,12 @@
 			sec_memory_sub: 'Find the matching pairs and win prizes',
 			sec_monkey: 'Monkey Mischief',
 			sec_monkey_sub: 'Grab bananas, steal and slip your friends: up to 4 players',
+			sec_brawl: 'Hero Brawl',
+			sec_brawl_sub: 'Pick a brother and beat the green giant in 3D',
+			sec_freeze: 'Freeze Dash',
+			sec_freeze_sub: 'Run on green, freeze on red: up to 4 players',
+			sec_bricks: 'Brick Builder',
+			sec_bricks_sub: 'Click bricks together and build a duck, a car, a rocket…',
 			sec_water: 'Water Blaster Arena',
 			sec_water_sub: 'Soak your friends and stay dry: up to 4 players',
 			sec_balloon: 'Balloon Panic',
@@ -131,6 +140,12 @@
 			sec_memory_sub: 'جِد الصور المتشابهة واربح الجوائز',
 			sec_monkey: 'قرود مشاغبة',
 			sec_monkey_sub: 'اجمع الموز واخطفه وازلِق أصحابك: حتى ٤ لاعبين',
+			sec_brawl: 'نزال الأبطال',
+			sec_brawl_sub: 'اختر بطلك واهزم العملاق الأخضر',
+			sec_freeze: 'قف وانطلق',
+			sec_freeze_sub: 'اركض عند الأخضر وقف عند الأحمر: حتى ٤ لاعبين',
+			sec_bricks: 'عالم المكعبات',
+			sec_bricks_sub: 'ركّب المكعبات وابنِ بطة وسيارة وصاروخًا…',
 			sec_water: 'معركة الماء',
 			sec_water_sub: 'رُشّ أصحابك وابقَ ناشفًا: حتى ٤ لاعبين',
 			sec_balloon: 'فرقعة البالون',
@@ -438,7 +453,7 @@
 			play.style.animationDelay = `${1200 + i * 600}ms`;
 			cover.appendChild(play);
 
-			if (section.id === 'blockmath' || section.id === 'cupball' || section.id === 'monkey' || section.id === 'water' || section.id === 'balloon') {
+			if (section.id === 'blockmath' || section.id === 'cupball' || section.id === 'monkey' || section.id === 'water' || section.id === 'balloon' || section.id === 'freeze' || section.id === 'brawl' || section.id === 'bricks') {
 				const badge = document.createElement('span');
 				badge.className = 'section-count letters-new';
 				badge.textContent = `✨ ${t('newBadge')}`;
@@ -472,7 +487,7 @@
 				cover.appendChild(badge);
 			}
 
-			const count = ['board', 'blockmath', 'cupball', 'memory', 'monkey', 'water', 'balloon', 'puzzle'].includes(section.id) ? 0 : itemsOf({section: section.id}).length;
+			const count = ['board', 'blockmath', 'cupball', 'memory', 'monkey', 'water', 'balloon', 'freeze', 'bricks', 'brawl', 'puzzle'].includes(section.id) ? 0 : itemsOf({section: section.id}).length;
 			if (count > 0) {
 				const bubble = document.createElement('span');
 				bubble.className = 'section-count';
@@ -526,6 +541,27 @@
 			// the balloon passing party game (Phaser) is its own page
 			beep({freq: 560, type: 'triangle'});
 			location.href = 'balloon-panic/index.html';
+
+			return;
+		}
+		if (id === 'brawl') {
+			// the 3D versus fight against the green giant is its own page
+			beep({freq: 560, type: 'triangle'});
+			location.href = 'hero-brawl/index.html';
+
+			return;
+		}
+		if (id === 'bricks') {
+			// the brick building game (Three.js) is its own page
+			beep({freq: 560, type: 'triangle'});
+			location.href = 'brick-builder/index.html';
+
+			return;
+		}
+		if (id === 'freeze') {
+			// the red light, green light party race (Three.js) is its own page
+			beep({freq: 560, type: 'triangle'});
+			location.href = 'red-light/index.html';
 
 			return;
 		}

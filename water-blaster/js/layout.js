@@ -7,7 +7,8 @@
 	'use strict';
 	const WB = (window.WB = window.WB || {});
 	const H = 1040;
-	const wanted = () => Math.round(Math.min(2400, Math.max(1440, H * (innerWidth / Math.max(1, innerHeight)))));
+	// the long side of the screen is the arena's width (a tall screen shows the arena turned sideways)
+	const wanted = () => Math.round(Math.min(2400, Math.max(1440, H * (Math.max(innerWidth, innerHeight) / Math.max(1, Math.min(innerWidth, innerHeight))))));
 	let W = wanted();
 	const mid = (x) => x + (W - 1440) / 2;
 

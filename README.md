@@ -18,6 +18,7 @@ The home screen has 4 sections:
 | 🐾 **Memory Match** | a flip-the-cards pairs game (`memory-game/`) | — |
 | 🐒 **Monkey Mischief** | a 1–4 player banana party game on one screen (`monkey-mischief/`) | — |
 | 🎈 **Balloon Panic** | a 1–4 player pass-the-balloon party game on one screen (`balloon-panic/`) | — |
+| 🥊 **Hero Brawl** | a 3D versus fight: pick one of the two brothers and beat Hulk, best of three rounds (`hero-brawl/`) | — |
 | 🧩 **Puzzle Time** | jigsaw picture puzzles (4, 6, 12 or 20 pieces) and build-the-animal puzzles (`puzzle/`) | `puzzle/pictures/` |
 
 ## Add a picture puzzle
@@ -117,13 +118,16 @@ With 1 player, Coco the computer monkey joins in. Built with Phaser 3 (`assets/v
 
 Up to 4 children pass a growing balloon (or a silly toy bomb with a burning fuse) around one screen before it pops.
 Whoever is holding it when it goes gets a funny look for a moment: a face full of paint, hair standing on end,
-a giant wig, a party hat... Nobody is ever out, and the next round starts by itself. Built with Phaser 3.
+a giant wig, a party hat... Nobody is ever out, and the next round starts by itself. It is fully 3D (Three.js, see
+*Libraries* below): glossy toy buddies on a party lawn (meadow, forest, beach or rainbow park), real tumbling confetti,
+soft shadows and a camera that glides between screens.
 
-- **Players:** tap up to 4 buddies (bunny, bear, frog, fox, panda, chick). They are puppets animated in code,
-  not pictures. Each seat keeps its colour (podium, glow and neckerchief). With 1 player, a computer buddy joins in.
+- **Players:** tap up to 4 buddies (bunny, bear, frog, fox, panda, chick). They are 3D toys built and animated in code
+  (no model files): they breathe, blink, follow the balloon with their eyes and reach for it. Each seat keeps its colour
+  (podium, glow and neckerchief). With 1 player, a computer buddy joins in.
   2 players face each other, 3 make a triangle, 4 stand around the middle; it fits tablets and phones, both ways up.
-- **Passing:** tap another buddy to throw it to them · tap the balloon to pass it to the next buddy (the marching
-  arrows show who) · drag or swipe it to throw it that way (a faster swipe is a faster throw).
+- **Passing:** tap another buddy to throw it to them · tap the balloon to pass it to the next buddy (the glowing
+  arrows on the lawn show who) · drag or swipe it to throw it that way (a faster swipe is a faster throw).
 - **Prank button** (the cheeky face beside each podium): a silly face, dance, jump or hide; while you hold the
   balloon it is a fake throw.
 - **The pop is never predictable:** every round draws a new pop time from a window, and a new way of growing
@@ -140,7 +144,20 @@ a giant wig, a party hat... Nobody is ever out, and the next round starts by its
 - **Sound:** all effects and the party tune are made in code (the tune speeds up as the pop gets close).
   The announcements are recorded (Arabic Zariyah, English Ana). After changing a spoken line in
   `balloon-panic/words.js`, run `pip install edge-tts miniaudio lameenc` once, then `python3 balloon-panic/tools/make_voice.py`.
-- **Home-screen cover:** `balloon-panic/tools/cover.html` draws it with the game's own artwork (`assets/balloon.webp`).
+- **Home-screen cover:** `balloon-panic/tools/cover.html` renders it from the game's own 3D artwork (`assets/balloon.webp`;
+  open it through a local web server).
+
+## 💦 Water Blaster Arena (soak-your-friends party game)
+
+Up to 4 children run round a 3D pool deck (or a beach) and spray each other; the last one dry wins the round
+(or play two Teams). Soaked splashers fly into the pool and float on a swim ring in their colour. Built in 3D with
+Three.js and the shared Kit3D (`water-blaster/js/models.js` makes the splashers, `arena.js` the pool and beach).
+
+- **Controls:** every corner deck has a real 3D joystick and a big water button (hold to spray; one tap is a squirt).
+  Or drag your splasher with a finger, and tap it to squirt. Keyboard: P1 WASD + E · P2 arrows + Enter · P3 IJKL + O · P4 TFGH + Y.
+- **Blasters:** Standard, Rapid and Power (big blobs that burst). Refill at the taps or grab water bottles.
+- **Surprises:** a giant sprinkler, the pool cannon, a slippery floor, falling water balloons, a bottle rush and a big wave.
+  After 70 seconds it is Big Splash Time, so rounds stay short.
 
 ## Tools
 
@@ -156,11 +173,16 @@ Shared libraries live in `assets/vendor/` and are loaded with a plain `<script>`
 | File | What it's for |
 |---|---|
 | `phaser.min.js` | [Phaser 3.90.0](https://phaser.io), a 2D game engine (physics, sprites, scenes, touch input, sound) |
+| `three.min.js` | [Three.js r187](https://threejs.org) for 3D games, bundled as one plain script (`window.THREE`, works offline and from a double-clicked file). Rebuild: `tools/three-build/` |
 | `gsap.min.js` | smooth animations |
 | `confetti.js` | win confetti |
 
 A new game in its own folder (for example `my-game/index.html`) loads Phaser with
 `<script src="../assets/vendor/phaser.min.js"></script>` (see `monkey-mischief/` for a complete example).
+
+3D games load `three.min.js` and then `assets/three-kit/kit.js` (**Kit3D**): the shared stage (renderer, soft light and
+shadows, glossy toy materials, ink outlines), multi-touch, tweens and timers that pause and slow down with the game,
+particles, real 3D confetti, bendy ropes, text sprites and a camera that fits any screen (see `balloon-panic/`).
 List the new game's files in `CORE` in `sw.js` so it works offline.
 
 ## Publish on GitHub Pages
@@ -180,3 +202,20 @@ List the new game's files in `CORE` in `sw.js` so it works offline.
 - **Lines on top** keeps the black outlines visible while painting. Turn it off to paint over everything.
 - Paintings are kept while the page is open (🎨 badge on the card). Press **Save** to download a PNG.
 - Keyboard: `Ctrl/⌘ + Z` = undo, `Esc` = back to pictures.
+
+## 🥊 Hero Brawl (3D versus fight)
+
+The two brothers, modelled in 3D from their photo (hair, eyes, ears, the navy tee and the grey "W" beanie tee,
+the jeans and their own trainers), take on Hulk, a big green giant, in a rooftop stadium at sunset. Best of three rounds.
+
+- **Controls:** ◀ ▶ to move (walking away from Hulk = guarding), 👊 punch (tap again for a 3-hit combo), 👟 kick
+  (in the air: a flying kick), ⬆ jump, ⭐ super (fills up as you fight: a power dash, a flurry and a knockout uppercut).
+  Keyboard: arrows/A D, W or Space, J, K, L.
+- **Fair for little ones:** every Hulk attack is announced: his fist glows, a picture bubble pops over the hero and the
+  button to press bounces. Jump over the low sweep and the shockwaves, walk back from the big punch. Hit him enough
+  in a row and he gets dizzy. "Easy" (default) or "Strong" Hulk.
+- **Names:** tap ✏️ on a hero card to type each boy's name. Photos for the cards: `hero-brawl/img/little.jpg`, `big.jpg`.
+- **Voice:** `python3 hero-brawl/tools/make_voice.py` re-records the announcer from `hero-brawl/words.js`.
+- Everything is built in code on Three.js (`hero-brawl/js/forge.js` modelling kit, `kids.js`, `giant.js`, `poses.js`,
+  `fight.js`); no model files, works offline.
+

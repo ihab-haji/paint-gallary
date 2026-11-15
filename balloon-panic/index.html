@@ -14,8 +14,9 @@
 	<link rel="stylesheet" href="bp.css">
 </head>
 <body class="at-start">
-	<!-- the Phaser party: always running (the buddies play by themselves behind the title) -->
+	<!-- the 3D party: always running (the buddies play by themselves behind the title) -->
 	<div id="stage" aria-label="Balloon Panic"></div>
+	<div id="flash" aria-hidden="true"></div>
 
 	<header class="topbar" id="topbar">
 		<button class="round-btn" id="homeBtn" type="button" aria-label="Home">
@@ -133,7 +134,8 @@
 		</div>
 	</div>
 
-	<script src="../assets/vendor/phaser.min.js"></script>
+	<script src="../assets/vendor/three.min.js"></script>
+	<script src="../assets/three-kit/kit.js"></script>
 	<script src="../assets/vendor/confetti.js"></script>
 	<script src="words.js"></script>
 	<script src="audio/ar/index.js"></script>

@@ -37,13 +37,13 @@
 		// a timer that belongs to this round only
 		later(ms, fn) {
 			const token = this.token;
-			this.scene.time.delayedCall(ms, () => token === this.token && fn());
+			this.scene.stage.later(ms / 1000, () => token === this.token && fn());
 		}
 
 		begin() {
 			const sc = this.scene;
 			if (this.quiet) {
-				sc.time.delayedCall(500, () => this.next());
+				sc.stage.later(0.5, () => this.next());
 
 				return;
 			}
@@ -51,15 +51,15 @@
 			BP.Sound.music(false);
 			const lang = BP.Sound.state.lang;
 			[['three', 3], ['two', 2], ['one', 1], ['go', 0]].forEach(([key, n], i) => {
-				sc.time.delayedCall(500 + i * 850, () => {
+				sc.stage.later(0.5 + i * 0.85, () => {
 					BP.events.emit('count', n ? sc.num(n) : window.BP_WORDS.SAY[lang].go);
 					BP.Sound.sfx.count(n);
 					sc.say(key);
-					sc.players.list.forEach((b) => b.jump(n ? 16 : 46, 0.3));
+					sc.players.list.forEach((b) => b.jump(n ? 0.07 : 0.2, 0.3));
 					if (!n) {
 						BP.Sound.music(true);
 						BP.events.emit('playing');
-						sc.time.delayedCall(650, () => this.next());
+						sc.stage.later(0.65, () => this.next());
 					}
 				});
 			});
@@ -83,19 +83,24 @@
 			const sc = this.scene;
 			b.incoming = o;
 			o.target = b;
-			const a = o.anchor(b);
-			o.x = a.x;
-			o.y = -160;
+			const a = o.anchor(b).clone();
+			o.pos.set(a.x, a.y + 6, a.z);
 			BP.Sound.sfx.drop();
-			o.tween = sc.tweens.add({
-				targets: o, y: a.y, duration: 560, ease: 'Bounce.easeOut',
+			o.tween = sc.stage.tweens.to(o.pos, {y: a.y}, {
+				duration: 0.56, ease: 'bounceOut',
+				onUpdate: () => {
+					// it follows the hands if the buddy moves while it drops
+					const n = o.anchor(b);
+					o.pos.x = n.x;
+					o.pos.z = n.z;
+				},
 				onComplete: () => {
 					o.tween = null;
 					if (o.state !== 'drop') return;
 					o.attach(b);
 					o.grace = Math.max(o.grace, 1.2);
 					BP.Sound.sfx.catch(1);
-					sc.fx.burst('sparkle', o.x, o.y, 8, b.tint);
+					sc.fx.burst('sparkle', o.pos, 8, b.tint);
 					b.caught(1);
 					this.onHold(o);
 				}
@@ -105,22 +110,22 @@
 		// a throw just left someone's hands
 		onPass(obj, from, target, close) {
 			const sc = this.scene;
-			const now = sc.time.now;
-			this.combo = now - this.comboAt < 1700 ? this.combo + 1 : 1;
+			const now = sc.stage.time;
+			this.combo = now - this.comboAt < 1.7 ? this.combo + 1 : 1;
 			this.comboAt = now;
 			if (this.quiet) return;
 			BP.Sound.sfx.note(this.combo);
 			// every few quick passes: a cheer and a shower of stars
 			if (this.combo > 3 && this.combo % 4 === 0) {
-				sc.fx.burst('star', obj.x, obj.y, 10 + this.combo, 0xffd23f);
-				sc.fx.ring(sc.L.center.x, sc.L.center.y + 40, 0xffd23f, 2.6, 520);
+				sc.fx.burst('star', obj.pos, 10 + this.combo, 0xffd23f);
+				sc.fx.ring({x: 0, y: 0.1, z: 0}, 0xffd23f, 4, 0.52, true);
 				BP.Sound.sfx.cheer();
 			}
 			if (close) {
 				// phew! the world slows down for a heartbeat
 				sc.slowmo();
 				from.setExpr('cheer', 1.2);
-				sc.fx.ring(from.mid.x, from.mid.y, 0xffffff, 2.2, 500);
+				sc.fx.ring(from.mid, 0xffffff, 2.2, 0.5);
 			}
 		}
 
@@ -179,8 +184,7 @@
 			this.later(250, () => {
 				worst.b.giveShield();
 				BP.Sound.sfx.shield();
-				const m = worst.b.mid;
-				sc.fx.burst('sparkle', m.x, m.y, 14, 0x9fe6ff);
+				sc.fx.burst('sparkle', worst.b.mid, 14, 0x9fe6ff);
 				BP.events.emit('banner', 'shield');
 				sc.say('shield');
 			});
@@ -235,13 +239,13 @@
 		// the fake one from "Balloon Clone": just a puff and a honk
 		poof(o) {
 			const sc = this.scene;
-			sc.fx.burst('puff', o.x, o.y, 14, 0xffffff);
-			sc.fx.burst('star', o.x, o.y, 8, 0xffd23f);
-			sc.fx.ring(o.x, o.y, 0xffffff, 1.8);
+			sc.fx.burst('puff', o.pos, 14, 0xffffff);
+			sc.fx.burst('star', o.pos, 8, 0xffd23f);
+			sc.fx.ring(o.pos, 0xffffff, 1.8);
 			BP.Sound.sfx.poof();
 			if (o.holder) {
 				o.holder.setExpr('laugh', 1.2);
-				o.holder.jump(30, 0.34);
+				o.holder.jump(0.14, 0.34);
 			}
 			o.vanish();
 			this.objs = this.objs.filter((x) => x !== o);
@@ -256,10 +260,10 @@
 				holder.popShield();
 				BP.Sound.sfx.shieldPop();
 				const m = holder.mid;
-				sc.fx.ring(m.x, m.y, 0x9fe6ff, 3, 520);
-				sc.fx.burst('sparkle', m.x, m.y, 18, 0x9fe6ff);
+				sc.fx.ring(m, 0x9fe6ff, 3, 0.52);
+				sc.fx.burst('sparkle', m, 18, 0x9fe6ff);
 				holder.setExpr('cheer', 1.4);
-				holder.jump(50, 0.45);
+				holder.jump(0.24, 0.45);
 				sc.score.saved(holder);
 				sc.say('saved');
 				o.extend(rand(2.4, 3.6));
@@ -280,10 +284,10 @@
 			o.locked = 99;
 			if (sc.input2) sc.input2.releaseAll();
 			// one last blink of warning: it flashes white and swells
-			o.body.setTintFill(0xffffff);
+			o.flashWhite();
 			o.mulTo = o.mul * 1.25;
 			holder.setExpr('terror', 0.4);
-			sc.time.delayedCall(190, () => this.boom(o, holder));
+			sc.stage.later(0.19, () => this.boom(o, holder));
 		}
 
 		boom(o, victim) {
@@ -291,7 +295,7 @@
 			if (this.state !== 'boom') return;
 			// anything else still around loses its air and floats off
 			this.objs.filter((x) => x !== o).forEach((x) => {
-				sc.fx.burst('puff', x.x, x.y, 10, 0xffffff);
+				sc.fx.burst('puff', x.pos, 10, 0xffffff);
 				BP.Sound.sfx.fizzle();
 				x.vanish();
 			});
@@ -308,7 +312,7 @@
 				sc.players.setPops(victim, sc.score.row(victim).pops);
 				BP.events.emit('popped', this.index, this.total);
 			}
-			sc.time.delayedCall((this.quiet ? 2.6 : BP.CONFIG.between) * 1000, () => this.state === 'boom' && this.next());
+			sc.stage.later(this.quiet ? 2.6 : BP.CONFIG.between, () => this.state === 'boom' && this.next());
 		}
 
 		finish() {
@@ -327,7 +331,7 @@
 					b.setBase('happy');
 				}
 			});
-			sc.time.delayedCall(1000, () => BP.events.emit('over', res));
+			sc.stage.later(1, () => BP.events.emit('over', res));
 		}
 
 		stop() {

@@ -14,8 +14,10 @@
 	<link rel="stylesheet" href="wb.css">
 </head>
 <body class="at-start">
-	<!-- the Phaser arena: always running (the splashers play by themselves behind the menus) -->
+	<!-- the 3D arena: always running (the splashers play by themselves behind the menus) -->
 	<div id="stage" aria-label="Arena"></div>
+	<!-- the in-game HUD, pinned to the arena -->
+	<div id="hud3" aria-hidden="true" hidden></div>
 
 	<header class="topbar" id="topbar">
 		<button class="round-btn" id="homeBtn" type="button" aria-label="Home">
@@ -158,7 +160,8 @@
 		</div>
 	</div>
 
-	<script src="../assets/vendor/phaser.min.js"></script>
+	<script src="../assets/vendor/three.min.js"></script>
+	<script src="../assets/three-kit/kit.js"></script>
 	<script src="../assets/vendor/confetti.js"></script>
 	<script src="../assets/players/heroes.js"></script>
 	<script src="../assets/players/players.js"></script>
@@ -168,6 +171,8 @@
 	<script src="js/sound.js"></script>
 	<script src="js/art.js"></script>
 	<script src="js/layout.js"></script>
+	<script src="js/models.js"></script>
+	<script src="js/arena.js"></script>
 	<script src="js/fx.js"></script>
 	<script src="js/input.js"></script>
 	<script src="js/fighter.js"></script>

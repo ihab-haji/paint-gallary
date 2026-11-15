@@ -5,12 +5,44 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="067671e0-95a2-4cd2-abec-8e99f0e7cee6" name="Changes" comment="Add Find the Ball game with voice instructions and assets">
-      <change beforePath="$PROJECT_DIR$/.idea/vcs.xml" beforeDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/assets/players/players.js" beforeDir="false" afterPath="$PROJECT_DIR$/assets/players/players.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/monkey-mischief/js/layout.js" beforeDir="false" afterPath="$PROJECT_DIR$/monkey-mischief/js/layout.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/monkey-mischief/js/main.js" beforeDir="false" afterPath="$PROJECT_DIR$/monkey-mischief/js/main.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.impeccable/config.json" beforeDir="false" afterPath="$PROJECT_DIR$/.impeccable/config.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.impeccable/surfaces/balloon-panic-index-html.md" beforeDir="false" afterPath="$PROJECT_DIR$/.impeccable/surfaces/balloon-panic-index-html.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/PRODUCT.md" beforeDir="false" afterPath="$PROJECT_DIR$/PRODUCT.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app.js" beforeDir="false" afterPath="$PROJECT_DIR$/app.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/assets/balloon.webp" beforeDir="false" afterPath="$PROJECT_DIR$/assets/balloon.webp" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/balloon-panic/bp.css" beforeDir="false" afterPath="$PROJECT_DIR$/balloon-panic/bp.css" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/balloon-panic/index.html" beforeDir="false" afterPath="$PROJECT_DIR$/balloon-panic/index.html" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/balloon-panic/js/art.js" beforeDir="false" afterPath="$PROJECT_DIR$/balloon-panic/js/art.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/balloon-panic/js/balloon.js" beforeDir="false" afterPath="$PROJECT_DIR$/balloon-panic/js/balloon.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/balloon-panic/js/bomb.js" beforeDir="false" afterPath="$PROJECT_DIR$/balloon-panic/js/bomb.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/balloon-panic/js/effects.js" beforeDir="false" afterPath="$PROJECT_DIR$/balloon-panic/js/effects.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/balloon-panic/js/events.js" beforeDir="false" afterPath="$PROJECT_DIR$/balloon-panic/js/events.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/balloon-panic/js/explosion.js" beforeDir="false" afterPath="$PROJECT_DIR$/balloon-panic/js/explosion.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/balloon-panic/js/hot.js" beforeDir="false" afterPath="$PROJECT_DIR$/balloon-panic/js/hot.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/balloon-panic/js/input.js" beforeDir="false" afterPath="$PROJECT_DIR$/balloon-panic/js/input.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/balloon-panic/js/layout.js" beforeDir="false" afterPath="$PROJECT_DIR$/balloon-panic/js/layout.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/balloon-panic/js/main.js" beforeDir="false" afterPath="$PROJECT_DIR$/balloon-panic/js/main.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/balloon-panic/js/pass.js" beforeDir="false" afterPath="$PROJECT_DIR$/balloon-panic/js/pass.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/balloon-panic/js/players.js" beforeDir="false" afterPath="$PROJECT_DIR$/balloon-panic/js/players.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/balloon-panic/js/round.js" beforeDir="false" afterPath="$PROJECT_DIR$/balloon-panic/js/round.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/balloon-panic/js/scene.js" beforeDir="false" afterPath="$PROJECT_DIR$/balloon-panic/js/scene.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/balloon-panic/tools/cover.html" beforeDir="false" afterPath="$PROJECT_DIR$/balloon-panic/tools/cover.html" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/sw.js" beforeDir="false" afterPath="$PROJECT_DIR$/sw.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/water-blaster/index.html" beforeDir="false" afterPath="$PROJECT_DIR$/water-blaster/index.html" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/water-blaster/js/art.js" beforeDir="false" afterPath="$PROJECT_DIR$/water-blaster/js/art.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/water-blaster/js/events.js" beforeDir="false" afterPath="$PROJECT_DIR$/water-blaster/js/events.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/water-blaster/js/fighter.js" beforeDir="false" afterPath="$PROJECT_DIR$/water-blaster/js/fighter.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/water-blaster/js/fx.js" beforeDir="false" afterPath="$PROJECT_DIR$/water-blaster/js/fx.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/water-blaster/js/hud.js" beforeDir="false" afterPath="$PROJECT_DIR$/water-blaster/js/hud.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/water-blaster/js/input.js" beforeDir="false" afterPath="$PROJECT_DIR$/water-blaster/js/input.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/water-blaster/js/layout.js" beforeDir="false" afterPath="$PROJECT_DIR$/water-blaster/js/layout.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/water-blaster/js/main.js" beforeDir="false" afterPath="$PROJECT_DIR$/water-blaster/js/main.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/water-blaster/js/pickups.js" beforeDir="false" afterPath="$PROJECT_DIR$/water-blaster/js/pickups.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/water-blaster/js/scene.js" beforeDir="false" afterPath="$PROJECT_DIR$/water-blaster/js/scene.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/water-blaster/js/water.js" beforeDir="false" afterPath="$PROJECT_DIR$/water-blaster/js/water.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/water-blaster/wb.css" beforeDir="false" afterPath="$PROJECT_DIR$/water-blaster/wb.css" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -41,25 +73,25 @@
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent"><![CDATA[{
-  "keyToString": {
-    "ModuleVcsDetector.initialDetectionPerformed": "true",
-    "RunOnceActivity.ShowReadmeOnStart": "true",
-    "RunOnceActivity.git.unshallow": "true",
-    "RunOnceActivity.typescript.service.memoryLimit.init": "true",
-    "codeWithMe.voiceChat.enabledByDefault": "false",
-    "com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultModelSelectionForGA.v1": "true",
-    "git-widget-placeholder": "main",
-    "javascript.preferred.runtime.type.id": "node",
-    "junie.onboarding.icon.badge.shown": "true",
-    "node.js.detected.package.eslint": "true",
-    "node.js.detected.package.tslint": "true",
-    "node.js.selected.package.eslint": "(autodetect)",
-    "node.js.selected.package.tslint": "(autodetect)",
-    "nodejs_package_manager_path": "npm",
-    "to.speed.mode.migration.done": "true"
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.typescript.service.memoryLimit.init&quot;: &quot;true&quot;,
+    &quot;codeWithMe.voiceChat.enabledByDefault&quot;: &quot;false&quot;,
+    &quot;com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultModelSelectionForGA.v1&quot;: &quot;true&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;main&quot;,
+    &quot;javascript.preferred.runtime.type.id&quot;: &quot;node&quot;,
+    &quot;junie.onboarding.icon.badge.shown&quot;: &quot;true&quot;,
+    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
+    &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,
+    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
+    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
+    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
+    &quot;to.speed.mode.migration.done&quot;: &quot;true&quot;
   }
-}]]></component>
+}</component>
   <component name="SharedIndexes">
     <attachedChunks>
       <set>
@@ -77,6 +109,8 @@
       <workItem from="1793291010096" duration="5102000" />
       <workItem from="1794153769482" duration="7005000" />
       <workItem from="1794221263078" duration="907000" />
+      <workItem from="1794509181620" duration="12051000" />
+      <workItem from="1794598316938" duration="5470000" />
     </task>
     <task id="LOCAL-00001" summary="Add Find the Ball game with voice instructions and assets">
       <option name="closed" value="true" />

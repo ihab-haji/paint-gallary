@@ -1,0 +1,505 @@
+/* ==========================================================
+   Brick Builder: the screens around the table.
+   The live 3D table is always behind; menus sit over it in the app's family (Fredoka / Baloo Bhaijaan 2,
+   frosted round buttons, the chunky sunny "go" button, violet-plum ink), and the brick world adds its own:
+   the model cards ARE bricks (studs on top, glossy moulded plastic), the instruction box is a booklet callout.
+   ========================================================== */
+:root {
+	--ink: #24124d;
+	--ink-soft: #4b3a78;
+	--sun: #ffd23f;
+	--sun-light: #fff27a;
+	--sky: #58b9f5;
+	--booklet: #d9f0fd;
+	--booklet-edge: #8cc9ee;
+	--glass: rgba(255, 252, 246, 0.86);
+	--glass-edge: rgba(255, 255, 255, 0.94);
+	--shadow: 0 12px 32px rgba(36, 18, 77, 0.22);
+	--shadow-lg: 0 24px 60px rgba(36, 18, 77, 0.3);
+	--font: 'Fredoka', 'Baloo Bhaijaan 2', system-ui, sans-serif;
+	--pad: clamp(12px, 3vw, 28px);
+	--red: #d4161c;
+}
+
+html[lang='ar'] { --font: 'Baloo Bhaijaan 2', 'Fredoka', system-ui, sans-serif; }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+
+body {
+	font-family: var(--font);
+	color: var(--ink);
+	background: #a8dcfb;
+	overflow: hidden;
+	-webkit-tap-highlight-color: transparent;
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
+	touch-action: none;
+}
+
+::selection { background: var(--sun); color: var(--ink); }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+button:focus-visible { outline: 4px solid var(--ink); outline-offset: 3px; }
+.hidden { display: none !important; }
+svg { display: block; }
+
+/* ---------- the table fills the screen ---------- */
+#stage { position: fixed; inset: 0; z-index: 0; background: linear-gradient(#58b9f5, #a8dcfb 55%, #f0cf9c 55%); }
+#stage canvas { display: block; touch-action: none; }
+
+/* over the heap, a soft vignette so the words read (the heap stays bright in the middle of the screen) */
+body.at-start #stage::after, body.at-menu #stage::after {
+	content: '';
+	position: fixed;
+	inset: 0;
+	background: radial-gradient(ellipse 46% 34% at 50% 58%, rgba(36, 18, 77, 0.42), rgba(36, 18, 77, 0) 100%), radial-gradient(ellipse 90% 80% at 50% 50%, rgba(36, 18, 77, 0) 60%, rgba(36, 18, 77, 0.28));
+	pointer-events: none;
+	transition: background 0.4s;
+}
+
+body.at-menu #stage::after { background: radial-gradient(ellipse 80% 70% at 50% 50%, rgba(36, 18, 77, 0.38), rgba(36, 18, 77, 0.62)); }
+
+/* ---------- frosted buttons (the app's family) ---------- */
+.round-btn, .pill-btn, .tool-btn {
+	background: var(--glass);
+	border: 1.5px solid var(--glass-edge);
+	box-shadow: var(--shadow);
+	-webkit-backdrop-filter: blur(18px) saturate(1.3);
+	backdrop-filter: blur(18px) saturate(1.3);
+}
+
+.round-btn svg, .pill-btn svg, .tool-btn svg { fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.round-btn svg .f, .pill-btn svg .f { fill: var(--ink); stroke: none; }
+
+.topbar {
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: 0;
+	z-index: 20;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: calc(14px + env(safe-area-inset-top, 0px)) max(var(--pad), env(safe-area-inset-right, 0px)) 0 max(var(--pad), env(safe-area-inset-left, 0px));
+	pointer-events: none;
+}
+
+.topbar > * { pointer-events: auto; }
+.spacer { flex: 1; }
+body.at-start #backBtn { display: none; }
+body:not(.at-start) #homeBtn { display: none; }
+/* while building, only the way back and the sound stay up top (the instruction box owns the corner) */
+body.building #langBtn, body.building #voiceBtn, body.building #musicBtn { display: none; }
+
+.round-btn {
+	position: relative;
+	display: grid;
+	place-items: center;
+	flex: 0 0 auto;
+	width: 60px;
+	height: 60px;
+	border-radius: 20px;
+	transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s;
+}
+
+.round-btn svg { width: 28px; height: 28px; }
+html[dir='rtl'] .back-ic, html[dir='rtl'] .next-ic { transform: scaleX(-1); }
+.round-btn:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
+.round-btn:active { transform: scale(0.9); }
+.round-btn.off { opacity: 0.45; }
+.round-btn.off::after { content: ''; position: absolute; width: 34px; height: 3px; border-radius: 2px; background: var(--ink); transform: rotate(-45deg); }
+
+/* ---------- screens ---------- */
+.screen {
+	position: fixed;
+	inset: 0;
+	z-index: 10;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	padding: calc(88px + env(safe-area-inset-top, 0px)) var(--pad) calc(var(--pad) + env(safe-area-inset-bottom, 0px));
+	overflow-y: auto;
+	pointer-events: none;
+}
+
+.screen > * { pointer-events: auto; }
+.screen.active { display: flex; animation: screen-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+
+@keyframes screen-in { from { opacity: 0; transform: scale(0.94) translateY(16px); } }
+
+/* ---------- title ---------- */
+.title-wrap { display: flex; flex-direction: column; align-items: center; text-align: center; gap: clamp(8px, 2vh, 16px); pointer-events: none; }
+.title-wrap > .big-btn { pointer-events: auto; }
+
+/* a red 2x2 brick, seen from above, as the game's mark */
+.mark {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 10px;
+	padding: 12px;
+	width: 92px;
+	height: 92px;
+	border-radius: 14px;
+	background: linear-gradient(160deg, #ff4a4f, var(--red) 55%, #a90f14);
+	border: 3px solid var(--ink);
+	box-shadow: 0 7px 0 var(--ink), 0 18px 30px rgba(36, 18, 77, 0.4);
+	transform: rotate(-8deg);
+	animation: mark-hop 3.2s cubic-bezier(0.3, 1.6, 0.5, 1) infinite;
+}
+
+.mark i { border-radius: 50%; background: radial-gradient(circle at 38% 32%, #ff8a8d, #e3242a 58%, #b5141a); box-shadow: 0 3px 0 #8c0c10, inset 0 -2px 0 rgba(0, 0, 0, 0.12); }
+
+@keyframes mark-hop { 0%, 70%, 100% { transform: rotate(-8deg) translateY(0); } 80% { transform: rotate(4deg) translateY(-16px); } 90% { transform: rotate(-10deg) translateY(0); } }
+
+.title {
+	font-size: clamp(54px, 9.5vw, 96px);
+	font-weight: 800;
+	line-height: 1.05;
+	letter-spacing: -0.01em;
+	color: #ffffff;
+	paint-order: stroke fill;
+	-webkit-text-stroke: clamp(9px, 1.4vw, 14px) var(--ink);
+	text-shadow: 0 8px 0 var(--red), 0 10px 0 var(--ink), 0 22px 30px rgba(36, 18, 77, 0.45);
+	text-wrap: balance;
+}
+
+html[lang='ar'] .title { line-height: 1.4; }
+
+.tagline {
+	max-width: 30ch;
+	font-size: clamp(20px, 2.8vw, 28px);
+	font-weight: 700;
+	color: #ffffff;
+	text-shadow: 0 2px 0 var(--ink), 0 4px 14px rgba(36, 18, 77, 0.65);
+	text-wrap: balance;
+}
+
+/* the big sunny "go" button */
+.big-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+	min-height: 78px;
+	padding: 0 40px 0 30px;
+	border-radius: 999px;
+	background: linear-gradient(180deg, var(--sun-light), var(--sun) 55%, #f2b318);
+	border: 3px solid var(--ink);
+	box-shadow: 0 7px 0 var(--ink), 0 18px 30px rgba(36, 18, 77, 0.3);
+	font-size: clamp(26px, 3.6vw, 36px);
+	font-weight: 800;
+	color: var(--ink);
+	transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s;
+	animation: breathe 2.4s ease-in-out infinite;
+}
+
+html[dir='rtl'] .big-btn { padding: 0 30px 0 40px; }
+.big-btn svg { width: 34px; height: 34px; fill: var(--ink); }
+.big-btn:hover { transform: translateY(-2px); }
+.big-btn:active { transform: translateY(5px); box-shadow: 0 2px 0 var(--ink), 0 8px 16px rgba(36, 18, 77, 0.3); animation: none; }
+
+@keyframes breathe { 50% { transform: scale(1.045); } }
+
+.pill-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	min-height: 66px;
+	min-width: 66px;
+	padding: 0 22px;
+	border-radius: 999px;
+	font-size: clamp(18px, 2.2vw, 21px);
+	font-weight: 700;
+	transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.pill-btn svg { width: 26px; height: 26px; }
+.pill-btn:active { transform: scale(0.93); }
+.row { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; align-items: center; }
+
+/* ---------- what shall we build: every model is a brick ---------- */
+.menu-wrap { display: flex; flex-direction: column; align-items: center; gap: clamp(22px, 4vh, 40px); width: 100%; max-width: 1000px; margin: auto 0; }
+
+.menu-title {
+	font-size: clamp(32px, 5vw, 52px);
+	font-weight: 800;
+	color: #fff;
+	paint-order: stroke fill;
+	-webkit-text-stroke: 8px var(--ink);
+	text-shadow: 0 6px 0 var(--ink), 0 14px 24px rgba(36, 18, 77, 0.4);
+	text-align: center;
+	text-wrap: balance;
+}
+
+.kits {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: clamp(30px, 4.4vh, 44px) clamp(16px, 2.6vw, 28px);
+	width: 100%;
+}
+
+.kit {
+	--c: #d4161c;
+	--c-hi: #ff5a5f;
+	--c-lo: #9c0e12;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 8px;
+	padding: 12px 12px 12px;
+	border-radius: 16px;
+	background: linear-gradient(165deg, var(--c-hi) 0%, var(--c) 38%, var(--c) 70%, var(--c-lo) 100%);
+	border: 3px solid var(--ink);
+	box-shadow: 0 8px 0 var(--ink), 0 20px 34px rgba(20, 8, 50, 0.45), inset 0 3px 0 rgba(255, 255, 255, 0.35), inset 0 -5px 0 rgba(0, 0, 0, 0.14);
+	text-align: center;
+	transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.3s;
+	animation: kit-in 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+	animation-delay: calc(var(--i) * 70ms);
+}
+
+@keyframes kit-in { from { opacity: 0; transform: translateY(-60px) rotate(-4deg); } }
+
+/* the studs on top */
+.kit .studs {
+	position: absolute;
+	left: 14%;
+	right: 14%;
+	top: -15px;
+	display: flex;
+	justify-content: space-between;
+	pointer-events: none;
+}
+
+.studs i, .done-studs i {
+	width: 22%;
+	max-width: 46px;
+	height: 15px;
+	border: 3px solid var(--ink);
+	border-bottom: 0;
+	border-radius: 9px 9px 0 0;
+	background: linear-gradient(90deg, var(--c-lo), var(--c) 30%, var(--c-hi) 50%, var(--c) 70%, var(--c-lo));
+	box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.4);
+}
+
+.kit:hover { transform: translateY(-6px); }
+.kit:active { transform: translateY(6px) scale(0.98); box-shadow: 0 2px 0 var(--ink), 0 8px 14px rgba(20, 8, 50, 0.4), inset 0 3px 0 rgba(255, 255, 255, 0.35); }
+
+.kit .pic {
+	display: block;
+	width: 100%;
+	aspect-ratio: 16 / 10;
+	border-radius: 10px;
+	background: rgba(255, 255, 255, 0.92) center / contain no-repeat;
+	box-shadow: inset 0 2px 8px rgba(36, 18, 77, 0.18);
+}
+
+.kit .name {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	min-height: 44px;
+	font-size: clamp(19px, 2.2vw, 24px);
+	font-weight: 800;
+	line-height: 1.15;
+	color: #fff;
+	paint-order: stroke fill;
+	-webkit-text-stroke: 5px var(--ink);
+	text-wrap: balance;
+}
+
+/* finished before: a gold star sticker on the corner */
+.kit .star {
+	position: absolute;
+	top: -6px;
+	inset-inline-end: -12px;
+	width: 54px;
+	height: 54px;
+	filter: drop-shadow(0 4px 0 var(--ink));
+	transform: rotate(14deg);
+	animation: star-in 0.7s cubic-bezier(0.3, 1.8, 0.5, 1) both;
+	animation-delay: calc(var(--i) * 70ms + 350ms);
+}
+
+.kit .star b {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	padding-top: 4px;
+	font-size: 17px;
+	font-weight: 800;
+	color: var(--ink);
+}
+
+@keyframes star-in { from { transform: scale(0) rotate(-90deg); } }
+
+/* ---------- building ---------- */
+.hud { position: fixed; inset: 0; z-index: 12; display: none; pointer-events: none; }
+body.building .hud { display: block; }
+
+/* the instruction booklet's callout: which part, and how far along */
+.steps {
+	position: absolute;
+	top: calc(88px + env(safe-area-inset-top, 0px));
+	inset-inline-start: max(var(--pad), env(safe-area-inset-left, 0px));
+	display: grid;
+	grid-template-columns: auto auto;
+	align-items: center;
+	gap: 6px 14px;
+	padding: 12px 18px 12px 12px;
+	border-radius: 22px;
+	background: var(--booklet);
+	border: 3px solid var(--ink);
+	box-shadow: 0 6px 0 var(--ink), 0 16px 28px rgba(36, 18, 77, 0.25);
+}
+
+html[dir='rtl'] .steps { padding: 12px 12px 12px 18px; }
+body.free .steps { display: none; }
+body.finished .steps { animation: steps-out 0.4s ease-in both; }
+
+@keyframes steps-out { to { opacity: 0; transform: translateY(-30px) scale(0.9); } }
+
+.steps-part {
+	position: relative;
+	width: clamp(92px, 11vw, 122px);
+	aspect-ratio: 1;
+	border-radius: 14px;
+	background: #fff;
+	border: 2.5px solid var(--booklet-edge);
+}
+
+.steps-part .pic { position: absolute; inset: 4px; background: center / contain no-repeat; }
+.steps-part.pop { animation: part-pop 0.5s cubic-bezier(0.3, 1.8, 0.5, 1); }
+
+@keyframes part-pop { from { transform: scale(0.6); } }
+
+.steps-part b { position: absolute; bottom: 2px; inset-inline-end: 8px; font-size: 20px; font-weight: 800; color: var(--ink-soft); }
+.steps-count { display: flex; flex-direction: column; align-items: center; line-height: 1; font-variant-numeric: tabular-nums; }
+.steps-count span { font-size: clamp(44px, 6vw, 60px); font-weight: 800; color: var(--ink); }
+
+/* progress as a row of studs that fill in */
+.steps-studs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 5px; max-width: 220px; }
+
+.steps-studs i {
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	background: #fff;
+	border: 2px solid var(--booklet-edge);
+	transition: background 0.3s, border-color 0.3s, transform 0.4s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+
+.steps-studs i.on { background: radial-gradient(circle at 38% 32%, #fff59a, var(--sun) 60%, #e3a300); border-color: var(--ink); transform: scale(1.12); }
+.steps-studs i.now { border-color: var(--ink); animation: stud-now 1s ease-in-out infinite; }
+
+@keyframes stud-now { 50% { transform: scale(1.25); } }
+
+/* free build: turn and clear */
+.tools {
+	position: absolute;
+	inset-inline-end: max(var(--pad), env(safe-area-inset-right, 0px));
+	top: 50%;
+	translate: 0 -50%;
+	display: none;
+	flex-direction: column;
+	gap: 16px;
+	pointer-events: auto;
+}
+
+body.free .tools { display: flex; }
+
+.tool-btn {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 2px;
+	width: 88px;
+	height: 88px;
+	border-radius: 26px;
+	font-size: 16px;
+	font-weight: 700;
+	transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.tool-btn svg { width: 38px; height: 38px; stroke-width: 2.4; }
+.tool-btn:active { transform: scale(0.9) rotate(-8deg); }
+
+/* the helping hand */
+.hand {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 74px;
+	height: 74px;
+	margin: -10px 0 0 -26px;
+	opacity: 0;
+	filter: drop-shadow(0 6px 10px rgba(36, 18, 77, 0.4));
+}
+
+.hand svg { width: 100%; height: 100%; fill: #fff; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
+
+/* ---------- built it! ---------- */
+.overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 40;
+	display: flex;
+	align-items: flex-end;
+	justify-content: center;
+	padding: var(--pad) var(--pad) calc(var(--pad) + 6px + env(safe-area-inset-bottom, 0px));
+	pointer-events: none;
+}
+
+.done-card {
+	--c: var(--sun);
+	--c-hi: #fff27a;
+	--c-lo: #e9a90f;
+	position: relative;
+	display: grid;
+	grid-template-columns: auto auto;
+	grid-template-areas: 'pic title' 'pic row';
+	align-items: center;
+	gap: 8px 24px;
+	padding: 16px 22px 16px 16px;
+	border-radius: 22px;
+	background: linear-gradient(170deg, var(--c-hi), var(--c) 45%, var(--c-lo));
+	border: 3px solid var(--ink);
+	box-shadow: 0 8px 0 var(--ink), 0 24px 50px rgba(36, 18, 77, 0.4), inset 0 3px 0 rgba(255, 255, 255, 0.5);
+	pointer-events: auto;
+	animation: card-up 0.6s cubic-bezier(0.25, 1.4, 0.5, 1) both;
+}
+
+@keyframes card-up { from { transform: translateY(140%); } }
+
+.done-studs { position: absolute; left: 6%; right: 6%; top: -15px; display: flex; justify-content: space-between; }
+.done-studs i { width: 11%; }
+.done-pic { grid-area: pic; width: clamp(110px, 14vw, 150px); aspect-ratio: 1; border-radius: 14px; background: #fff center / contain no-repeat; box-shadow: inset 0 2px 8px rgba(36, 18, 77, 0.2); }
+.done-card h2 { grid-area: title; font-size: clamp(30px, 4.4vw, 46px); font-weight: 800; color: #fff; paint-order: stroke fill; -webkit-text-stroke: 8px var(--ink); text-shadow: 0 5px 0 var(--ink); }
+.done-card .row { grid-area: row; justify-content: flex-start; }
+.done-card .big-btn { min-height: 72px; padding: 0 26px 0 34px; }
+html[dir='rtl'] .done-card .big-btn { padding: 0 34px 0 26px; }
+.done-card .pill-btn { background: rgba(255, 255, 255, 0.9); }
+
+/* ---------- small and tall screens ---------- */
+@media (max-width: 760px) {
+	.kits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.done-card { grid-template-columns: 1fr; grid-template-areas: 'title' 'row'; text-align: center; }
+	.done-pic { display: none; }
+	.done-card .row { justify-content: center; }
+}
+
+@media (max-height: 640px) and (min-width: 761px) {
+	.kits { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 30px 12px; }
+	.kit .name { font-size: 16px; -webkit-text-stroke: 4px var(--ink); }
+	.screen { padding-top: calc(78px + env(safe-area-inset-top, 0px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.big-btn, .mark, .steps-studs i.now { animation: none; }
+	.kit, .kit .star, .done-card, .screen.active { animation-duration: 0.01s; animation-delay: 0s; }
+}

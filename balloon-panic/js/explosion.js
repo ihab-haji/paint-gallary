@@ -1,17 +1,19 @@
 /* Balloon Panic: ExplosionManager. The pop, and what it does to whoever was holding on.
-   Every pop is a show: a flash, a comic burst, shockwaves, confetti, stars, rainbow smoke, a screen shake and a
-   knock-back. Then the buddy gets one of seven silly looks, dealt like cards so two pops in a row never match:
+   Every pop is a show: a flash, a comic burst, shockwaves, real tumbling confetti, stars, rainbow smoke, a
+   camera shake and a knock-back. Then the buddy gets one of seven silly looks, dealt like cards so two pops
+   in a row never match:
      paint · spiky hair · giant afro · frozen in shock · rainbow smoke · party hat and confetti · spinning top
    Nothing hurts and nothing is scary: the looks are gone when the next round starts. */
 (function () {
 	'use strict';
 	const BP = (window.BP = window.BP || {});
 	const LOOKS = ['paint', 'spiky', 'afro', 'shock', 'smoke', 'confetti', 'spin'];
-	const WIGS = [0xff5fd2, 0x34e0b0, 0xffd23f, 0x6ccbff, 0xff9417];
+	const WIGS = ['#ff5fd2', '#34e0b0', '#ffd23f', '#6ccbff', '#ff9417'];
+	const PAINT = ['#ff5d73', '#ffd23f', '#34e0b0', '#1fa8ff', '#9b6bff', '#ff9417', '#ff5fd2'];
 
 	class Explosion {
-		constructor(scene) {
-			this.scene = scene;
+		constructor(game) {
+			this.game = game;
 			this.bag = [];
 			this.lastLook = null;
 		}
@@ -28,32 +30,35 @@
 
 		// returns the look the buddy got
 		fire(obj, victim) {
-			const sc = this.scene;
-			const fx = sc.fx;
+			const g = this.game;
+			const fx = g.fx;
 			const S = BP.Sound.sfx;
-			const {x, y} = obj;
+			const at = obj.pos.clone();
 			if (obj.kind === 'bomb') S.boom();
 			else S.pop();
-			fx.flash(0.8, 300);
+			fx.flash(0.75, 300);
 			fx.shake(0.015, 380);
-			fx.pow(x, y, 1.15);
-			fx.ring(x, y, 0xffffff, 3.4, 520);
-			sc.time.delayedCall(90, () => fx.ring(x, y, obj.tint, 4.6, 640));
-			fx.burst('confetti', x, y, 48);
-			fx.burst('star', x, y, 18, 0xffd23f);
-			fx.burst('smoke', x, y, 16);
-			if (obj.kind === 'bomb') fx.burst('spark', x, y, 26);
-			else fx.burst('shred', x, y, 20, obj.tint);
+			fx.pow(at, 1.0 + obj.r * 0.6);
+			fx.ring(at, 0xffffff, 3.4, 0.52);
+			g.stage.later(0.09, () => fx.ring(at, obj.tint, 4.6, 0.64));
+			fx.ring(at, obj.tint, 4, 0.6, true);
+			fx.burst('confetti', at, 90);
+			fx.burst('star', at, 18, 0xffd23f);
+			fx.burst('smoke', at, 14);
+			if (obj.kind === 'bomb') fx.burst('spark', at, 30);
+			else fx.burst('shred', at, 22, obj.tint);
 			// knocked back, away from the pop
 			const m = victim.mid;
-			const d = Math.hypot(m.x - x, m.y - y) || 1;
-			victim.knock(((m.x - x) / d) * 52, ((m.y - y) / d) * 30);
+			const dx = m.x - at.x;
+			const dz = m.z - at.z;
+			const d = Math.hypot(dx, dz) || 1;
+			victim.knock((dx / d) * 0.24, (dz / d) * 0.18);
 			const look = this.deal();
 			this[look](victim);
 			// everyone else thinks it is hilarious
-			sc.players.list.forEach((b, i) => {
+			g.players.list.forEach((b, i) => {
 				if (b === victim) return;
-				sc.time.delayedCall(260 + i * 120, () => {
+				g.stage.later(0.26 + i * 0.12, () => {
 					if (Math.random() < 0.6) {
 						b.setExpr('laugh', 2.2);
 						S.laugh(b.spec.pitch);
@@ -67,22 +72,32 @@
 			return look;
 		}
 
-		later(ms, fn) {
-			const token = this.scene.round.token;
-			this.scene.time.delayedCall(ms, () => token === this.scene.round.token && fn());
+		later(sec, fn) {
+			const token = this.game.round.token;
+			this.game.stage.later(sec, () => token === this.game.round.token && fn());
+		}
+
+		// put something on the head (head space: metres from the head's middle)
+		put(b, obj, pos, scale = 1, rot = null) {
+			obj.position.set(pos[0], pos[1], pos[2]);
+			if (rot) obj.rotation.set(rot[0], rot[1], rot[2]);
+			b.rig.H.add(obj);
+			obj.scale.setScalar(0.05);
+			this.game.stage.tweens.to(obj.scale, {x: scale, y: scale, z: scale}, {duration: 0.42, ease: 'backOut'});
+			b.over.push(obj);
 		}
 
 		// a face full of colourful paint
 		paint(b) {
-			const tints = BP.Effects.PARTY.filter((t) => t !== 0xffffff).sort(() => Math.random() - 0.5);
-			[[-34, -20, 0.9], [30, -30, 0.75], [4, 26, 1], [-44, 30, 0.6], [44, 18, 0.7], [0, -52, 0.65]].forEach(([x, y, s], i) => {
-				this.scene.time.delayedCall(i * 60, () => {
-					b.wear('bp-splat', x, y, {tint: tints[i % tints.length], scale: s, angle: Math.random() * 360});
+			const tints = PAINT.slice().sort(() => Math.random() - 0.5);
+			[[-0.4, 0.05], [0.35, 0.25], [0.05, -0.35], [-0.6, -0.3], [0.6, -0.15], [0, 0.55]].forEach(([az, el], i) => {
+				this.game.stage.later(i * 0.06, () => {
+					b.wear(BP.Art.wear.splat(tints[i % tints.length]), [az, el, 0.004], {scale: 0.8 + Math.random() * 0.5, roll: Math.random() * 6});
 					BP.Sound.sfx.splat();
 				});
 			});
 			b.setExpr('shock', 1.1);
-			this.later(1100, () => {
+			this.later(1.1, () => {
 				b.setExpr('cry', 2);
 				BP.Sound.sfx.cry(b.spec.pitch);
 			});
@@ -90,21 +105,26 @@
 
 		// hair standing straight up
 		spiky(b) {
-			b.wear('bp-spikes', 0, -34, {tint: BP.Art.num(b.spec.dark)});
+			this.put(b, BP.Art.wear.spikes(BP.Art.darken(b.spec.dark, 0.1)), [0, 0.04, -0.02], 1);
 			b.wideBoost = 0.25;
 			b.setExpr('shock', 2.8);
 			const f = b.face;
-			this.scene.fx.burst('zig', f.x, f.y - 60, 9);
+			f.y += 0.45;
+			this.game.fx.burst('zig', f, 9);
 			BP.Sound.sfx.zap();
-			this.later(700, () => this.scene.fx.burst('zig', b.face.x, b.face.y - 70, 6));
+			this.later(0.7, () => {
+				const p = b.face;
+				p.y += 0.5;
+				this.game.fx.burst('zig', p, 6);
+			});
 		}
 
 		// a giant fluffy wig
 		afro(b) {
-			b.wear('bp-afro', 0, -30, {tint: WIGS[Math.floor(Math.random() * WIGS.length)], behind: true, scale: 1.08});
+			this.put(b, BP.Art.wear.afro(WIGS[Math.floor(Math.random() * WIGS.length)]), [0, 0.02, -0.04], 1.08);
 			BP.Sound.sfx.boing();
 			b.setExpr('shock', 0.8);
-			this.later(800, () => {
+			this.later(0.8, () => {
 				b.setExpr('smug', 2.2);
 				b.dance(1.2);
 			});
@@ -116,15 +136,14 @@
 			b.setExpr('shock', 2.9);
 			b.fall(2.4);
 			BP.Sound.sfx.gasp(b.spec.pitch);
-			this.later(1100, () => BP.Sound.sfx.splat());
+			this.later(1.1, () => BP.Sound.sfx.splat());
 		}
 
 		// lost in a rainbow cloud
 		smoke(b) {
-			const f = b.face;
-			this.scene.fx.cloud(f.x, f.y, 2.3, 80);
+			this.game.fx.cloud(b.face, 2.3, 0.4);
 			b.setExpr('dizzy', 1.4);
-			this.later(1400, () => {
+			this.later(1.4, () => {
 				b.setExpr('cry', 1.6);
 				BP.Sound.sfx.cry(b.spec.pitch);
 			});
@@ -132,12 +151,13 @@
 
 		// a party hat lands on its head and it rains confetti
 		confetti(b) {
-			b.wear('bp-hat', 6, -52, {angle: 10});
+			this.put(b, BP.Art.wear.hat(), [0.06, b.spec.head[1] * 0.82, 0], 1, [0, 0, -0.22]);
 			const f = b.face;
-			this.scene.fx.shower(f.x, f.y - 190, 2.4, 120);
+			f.y += 1.2;
+			this.game.fx.shower(f, 2.4, 0.9);
 			BP.Sound.sfx.horn();
 			b.setExpr('shock', 0.5);
-			this.later(500, () => {
+			this.later(0.5, () => {
 				b.setExpr('laugh', 2.4);
 				BP.Sound.sfx.laugh(b.spec.pitch);
 			});
@@ -148,9 +168,10 @@
 			b.spin(1.6);
 			b.setExpr('shock', 1.6);
 			BP.Sound.sfx.spin();
-			this.later(1600, () => {
+			this.later(1.6, () => {
 				const f = b.face;
-				this.scene.fx.burst('star', f.x, f.y - 70, 8, 0xffd23f);
+				f.y += 0.45;
+				this.game.fx.burst('star', f, 8, 0xffd23f);
 			});
 		}
 	}

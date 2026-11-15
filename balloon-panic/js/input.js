@@ -4,138 +4,166 @@
      - tap the balloon (or your own buddy)   -> PASS: it goes to the next buddy round the circle
      - drag or swipe the balloon             -> it is thrown that way; a faster swipe is a faster throw
      - tap your prank button                 -> a silly face or dance; while you hold the balloon: a fake throw
+   Hit tests are done on the screen, against where things appear in 3D, with generous finger-sized areas.
    Keyboard for testing on a computer:
      1 2 3 4  throw to that player · Space  pass to the next
-     pass / prank per player:  P1 A / S · P2 L / K · P3 T / Y · P4 Up / Down */
+     pass / prank per player:  P1 A / S · P2 L / K · P3 T / Y · P4 ArrowUp / ArrowDown */
 (function () {
 	'use strict';
 	const BP = (window.BP = window.BP || {});
-	const TAP = 34; // a finger that moved less than this (game units) was a tap
-	const KEYS = [{pass: 'A', prank: 'S'}, {pass: 'L', prank: 'K'}, {pass: 'T', prank: 'Y'}, {pass: 'UP', prank: 'DOWN'}];
+	const TAP = 26; // a finger that moved less than this (CSS pixels) was a tap
+	const KEYS = [{pass: 'KeyA', prank: 'KeyS'}, {pass: 'KeyL', prank: 'KeyK'}, {pass: 'KeyT', prank: 'KeyY'}, {pass: 'ArrowUp', prank: 'ArrowDown'}];
 
 	class Input {
-		constructor(scene) {
-			this.scene = scene;
+		constructor(game) {
+			this.game = game;
+			this.stage = game.stage;
 			this.owner = new Map(); // pointer id -> the gesture it started
 			this.aim = null; // {obj, target}: where a drag is pointing right now
-			this.onDown = (ptr) => this.down(ptr);
-			this.onMove = (ptr) => this.move(ptr);
-			this.onUp = (ptr) => this.up(ptr);
-			scene.input.on('pointerdown', this.onDown);
-			scene.input.on('pointermove', this.onMove);
-			scene.input.on('pointerup', this.onUp);
-			scene.input.on('pointerupoutside', this.onUp);
-			this.keys();
+			this.handler = {down: (p) => this.down(p), move: (p) => this.move(p), up: (p) => this.up(p)};
+			this.stage.pointer = this.handler;
+			this.onKey = (e) => this.key(e);
+			addEventListener('keydown', this.onKey);
 		}
 
 		// the objects someone is holding, the most urgent first
 		held(ok = () => true) {
-			return this.scene.round.objs.filter((o) => o.state === 'held' && ok(o)).sort((a, b) => a.left - b.left);
+			return this.game.round.objs.filter((o) => o.state === 'held' && ok(o)).sort((a, b) => a.left - b.left);
 		}
 
-		keys() {
-			const kb = this.scene.input.keyboard;
-			if (!kb) return;
-			const sc = this.scene;
-			const list = sc.players.list;
-			['ONE', 'TWO', 'THREE', 'FOUR'].forEach((name, i) => kb.addKey(name).on('down', () => {
-				const o = this.held((h) => h.holder !== list[i])[0];
-				if (o && list[i]) sc.pass.pass(o, list[i], 0.6);
-			}));
-			kb.addKey('SPACE').on('down', () => {
+		key(e) {
+			if (e.repeat || document.body.classList.contains('paused')) return;
+			const g = this.game;
+			const list = g.players.list;
+			const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
+			if (n >= 0 && list[n]) {
+				const o = this.held((h) => h.holder !== list[n])[0];
+				if (o) g.pass.pass(o, list[n], 0.6);
+
+				return;
+			}
+			if (e.code === 'Space') {
+				e.preventDefault();
 				const o = this.held()[0];
-				if (o) sc.pass.pass(o, sc.pass.next(o), 0.6);
-			});
+				if (o) g.pass.pass(o, g.pass.next(o), 0.6);
+
+				return;
+			}
 			list.forEach((b, i) => {
-				if (b.bot) return;
-				kb.addKey(KEYS[i].pass).on('down', () => b.obj && sc.pass.pass(b.obj, sc.pass.next(b.obj), 0.6));
-				kb.addKey(KEYS[i].prank).on('down', () => this.prank(b));
+				if (b.bot || !KEYS[i]) return;
+				if (e.code === KEYS[i].pass && b.obj) g.pass.pass(b.obj, g.pass.next(b.obj), 0.6);
+				if (e.code === KEYS[i].prank) this.prank(b);
 			});
 		}
 
 		prank(b) {
-			const sc = this.scene;
-			if (sc.round.state !== 'play') return;
-			const now = sc.time.now;
+			const g = this.game;
+			if (g.round.state !== 'play') return;
+			const now = g.stage.time;
 			if (now < b.teaseAt) return;
-			b.teaseAt = now + 900;
-			sc.players.pressPrank(b);
+			b.teaseAt = now + 0.9;
+			g.players.pressPrank(b);
 			if (b.obj) {
-				sc.pass.fake(b);
+				g.pass.fake(b);
 
 				return;
 			}
 			b.tease();
-			sc.score.prank(b, 'tease');
-			sc.fx.burst('star', b.face.x, b.face.y - 70, 5, b.tint);
+			g.score.prank(b, 'tease');
+			const f = b.face;
+			f.y += 0.45;
+			g.fx.burst('star', f, 5, b.tint);
 			// everyone glances over: that is the distraction
-			sc.players.list.forEach((o) => o !== b && o.glance(b.face.x, b.face.y, 0.8));
+			g.players.list.forEach((o) => o !== b && o.glance(b.face, 0.8));
 		}
 
-		down(ptr) {
-			if (this.owner.has(ptr.id)) return;
-			const sc = this.scene;
-			const x = ptr.worldX;
-			const y = ptr.worldY;
-			const P = sc.players;
+		// a held object under the finger (screen pixels)
+		objAt(x, y) {
+			const st = this.stage;
+			let best = null;
+			let bestD = Infinity;
+			for (const o of this.held((h) => !h.holder.bot)) {
+				const p = st.project(o.pos);
+				const r = st.pxPerUnit(o.pos) * o.r * 1.15 + 34;
+				const d = Math.hypot(x - p.x, y - p.y);
+				if (d < r && d < bestD) {
+					best = o;
+					bestD = d;
+				}
+			}
+
+			return best;
+		}
+
+		down(p) {
+			if (this.owner.has(p.id)) return;
+			const g = this.game;
+			const P = g.players;
 			// 1) a prank button
-			const joker = P.prankAt(x, y);
+			const joker = P.prankAt(p.x, p.y);
 			if (joker) {
-				this.owner.set(ptr.id, {kind: 'btn'});
+				this.owner.set(p.id, {kind: 'btn'});
 				this.prank(joker);
 
 				return;
 			}
-			if (sc.round.state !== 'play') return;
+			if (g.round.state !== 'play') return;
 			// 2) the balloon itself, or the buddy holding it: the start of a pass, a drag or a swipe
-			let obj = this.held((o) => !o.holder.bot).find((o) => Math.hypot(x - o.x, y - o.y) < o.r + 36);
-			const b = P.at(x, y);
+			let obj = this.objAt(p.x, p.y);
+			const b = P.at(p.x, p.y);
 			if (!obj && b && b.obj && !b.bot && b.obj.state === 'held') obj = b.obj;
 			if (obj) {
-				this.owner.set(ptr.id, {kind: 'obj', obj, holder: obj.holder, x0: x, y0: y, x, y, trail: [{x, y, t: ptr.downTime}]});
+				this.owner.set(p.id, {kind: 'obj', obj, holder: obj.holder, x0: p.x, y0: p.y, x: p.x, y: p.y, trail: [{x: p.x, y: p.y, t: p.t}]});
 
 				return;
 			}
 			// 3) another buddy: "throw it to them!"
 			if (b) {
 				const o = this.held((h) => h.holder !== b && !h.holder.bot)[0];
-				this.owner.set(ptr.id, {kind: 'tap'});
-				if (o) sc.pass.pass(o, b, 0.55);
-				else b.jump(14, 0.24);
+				this.owner.set(p.id, {kind: 'tap'});
+				if (o) g.pass.pass(o, b, 0.55);
+				else b.jump(0.07, 0.24);
 			}
 		}
 
-		move(ptr) {
-			const g = this.owner.get(ptr.id);
-			if (!g || g.kind !== 'obj') return;
-			g.x = ptr.worldX;
-			g.y = ptr.worldY;
-			g.trail.push({x: g.x, y: g.y, t: ptr.event.timeStamp});
-			if (g.trail.length > 8) g.trail.shift();
-			const o = g.obj;
-			if (o.state !== 'held' || o.holder !== g.holder) return;
+		move(p) {
+			const gs = this.owner.get(p.id);
+			if (!gs || gs.kind !== 'obj') return;
+			gs.x = p.x;
+			gs.y = p.y;
+			gs.trail.push({x: p.x, y: p.y, t: p.t});
+			if (gs.trail.length > 8) gs.trail.shift();
+			const o = gs.obj;
+			if (o.state !== 'held' || o.holder !== gs.holder) return;
 			// the balloon leans after the finger, like pulling on rubber
-			const dx = g.x - g.x0;
-			const dy = g.y - g.y0;
-			const d = Math.hypot(dx, dy);
-			const lean = Math.min(52, d * 0.4);
-			o.pull = d > 1 ? {x: (dx / d) * lean, y: (dy / d) * lean} : {x: 0, y: 0};
-			this.aim = d > TAP ? {obj: o, target: this.pick(g)} : null;
+			const st = this.stage;
+			const a = st.ground(gs.x0, gs.y0, o.pos.y);
+			const b = st.ground(gs.x, gs.y, o.pos.y);
+			const moved = Math.hypot(gs.x - gs.x0, gs.y - gs.y0);
+			if (a && b) {
+				const d = b.sub(a);
+				const len = d.length();
+				if (len > 0.001) d.multiplyScalar(Math.min(0.32, len * 0.4) / len);
+				o.pull.copy(d);
+			}
+			this.aim = moved > TAP ? {obj: o, target: this.pick(gs)} : null;
 		}
 
-		// who a drag is pointing at: the buddy under the finger, else the closest one in that direction
-		pick(g) {
-			const P = this.scene.players;
-			const under = P.at(g.x, g.y);
-			if (under && under !== g.holder && !under.busy) return under;
-			const from = g.holder.mid;
-			const ang = Math.atan2(g.y - g.y0, g.x - g.x0);
+		// who a drag is pointing at: the buddy under the finger, else the closest one in that direction (on screen)
+		pick(gs) {
+			const st = this.stage;
+			const P = this.game.players;
+			const under = P.at(gs.x, gs.y);
+			if (under && under !== gs.holder && !under.busy) return under;
+			const from = st.project(gs.holder.mid);
+			const ang = Math.atan2(gs.y - gs.y0, gs.x - gs.x0);
 			let best = null;
 			let bestD = 1.25;
 			for (const b of P.list) {
-				if (b === g.holder || b.busy) continue;
-				const m = b.mid;
-				const diff = Math.abs(Math.atan2(Math.sin(Math.atan2(m.y - from.y, m.x - from.x) - ang), Math.cos(Math.atan2(m.y - from.y, m.x - from.x) - ang)));
+				if (b === gs.holder || b.busy) continue;
+				const m = st.project(b.mid);
+				const a = Math.atan2(m.y - from.y, m.x - from.x);
+				const diff = Math.abs(Math.atan2(Math.sin(a - ang), Math.cos(a - ang)));
 				if (diff < bestD) {
 					best = b;
 					bestD = diff;
@@ -145,63 +173,48 @@
 			return best;
 		}
 
-		up(ptr) {
-			const g = this.owner.get(ptr.id);
-			if (!g) return;
-			this.owner.delete(ptr.id);
-			if (g.kind !== 'obj') return;
-			this.finish(g, ptr.event ? ptr.event.timeStamp : performance.now());
+		up(p) {
+			const gs = this.owner.get(p.id);
+			if (!gs) return;
+			this.owner.delete(p.id);
+			if (gs.kind !== 'obj') return;
+			this.finish(gs, p.t);
 		}
 
-		finish(g, now) {
-			const sc = this.scene;
-			const o = g.obj;
+		finish(gs, now) {
+			const g = this.game;
+			const o = gs.obj;
 			if (this.aim && this.aim.obj === o) this.aim = null;
-			o.pull = {x: 0, y: 0};
-			if (o.state !== 'held' || o.holder !== g.holder) return;
-			const moved = Math.hypot(g.x - g.x0, g.y - g.y0);
+			o.pull.set(0, 0, 0);
+			if (o.state !== 'held' || o.holder !== gs.holder) return;
+			const moved = Math.hypot(gs.x - gs.x0, gs.y - gs.y0);
 			if (moved < TAP) {
-				sc.pass.pass(o, sc.pass.next(o), 0.5);
+				g.pass.pass(o, g.pass.next(o), 0.5);
 
 				return;
 			}
-			// how fast was the finger going at the end? (game units a second)
-			const old = g.trail.find((p) => now - p.t < 130) || g.trail[0];
+			// how fast was the finger going at the end? (screens a second)
+			const old = gs.trail.find((q) => now - q.t < 130) || gs.trail[0];
 			const dt = Math.max(16, now - old.t) / 1000;
-			const speed = Math.hypot(g.x - old.x, g.y - old.y) / dt;
-			const power = Math.max(0.25, Math.min(1, speed / 2400));
-			sc.pass.pass(o, this.pick(g) || sc.pass.next(o), power);
+			const short = Math.min(this.stage.w, this.stage.h) || 1;
+			const speed = Math.hypot(gs.x - old.x, gs.y - old.y) / dt / short;
+			const power = Math.max(0.25, Math.min(1, speed / 2.6));
+			g.pass.pass(o, this.pick(gs) || g.pass.next(o), power);
 		}
 
-		// every frame: drop fingers the browser lost (touchcancel, app switch) so no drag ever sticks
-		update() {
-			const mgr = this.scene.input.manager;
-			this.owner.forEach((g, id) => {
-				const ptr = mgr.pointers.find((q) => q && q.id === id);
-				if (!ptr || !ptr.isDown) {
-					this.owner.delete(id);
-					if (g.kind === 'obj') {
-						g.obj.pull = {x: 0, y: 0};
-						if (this.aim && this.aim.obj === g.obj) this.aim = null;
-					}
-				}
-			});
-		}
+		update() {}
 
 		releaseAll() {
-			this.owner.forEach((g) => {
-				if (g.kind === 'obj') g.obj.pull = {x: 0, y: 0};
+			this.owner.forEach((gs) => {
+				if (gs.kind === 'obj') gs.obj.pull.set(0, 0, 0);
 			});
 			this.owner.clear();
 			this.aim = null;
 		}
 
 		destroy() {
-			const s = this.scene;
-			s.input.off('pointerdown', this.onDown);
-			s.input.off('pointermove', this.onMove);
-			s.input.off('pointerup', this.onUp);
-			s.input.off('pointerupoutside', this.onUp);
+			removeEventListener('keydown', this.onKey);
+			if (this.stage.pointer === this.handler) this.stage.pointer = null;
 			this.owner.clear();
 		}
 	}

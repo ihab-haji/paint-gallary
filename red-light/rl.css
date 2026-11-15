@@ -1,0 +1,641 @@
+/* ==========================================================
+   Freeze Dash: the screens around the race.
+   The live 3D field is always behind; menus are frosted cards over it, in the app's family
+   (Fredoka / Baloo Bhaijaan 2, glass, chunky ink-edged sunny "go" button, violet ink),
+   and in a race the light owns the screen: a huge pill at the top and a glowing frame round the edge.
+   ========================================================== */
+:root {
+	--ink: #24124d;
+	--ink-soft: #4b3a78;
+	--sun: #ffd23f;
+	--sun-light: #fff27a;
+	--sky: #3fb2ff;
+	--sky-deep: #1f86d6;
+	--go: #2fd16a;
+	--go-deep: #13994a;
+	--stop: #ff4762;
+	--stop-deep: #c81e3c;
+	--cream: #fff8ec;
+	--glass: rgba(255, 252, 246, 0.94);
+	--glass-edge: rgba(255, 255, 255, 0.94);
+	--shadow: 0 12px 32px rgba(36, 18, 77, 0.22);
+	--shadow-lg: 0 24px 60px rgba(36, 18, 77, 0.3);
+	--font: 'Fredoka', 'Baloo Bhaijaan 2', system-ui, sans-serif;
+	--pad: clamp(12px, 3vw, 28px);
+	--pad-size: clamp(104px, 15vmin, 138px);
+}
+
+html[lang='ar'] { --font: 'Baloo Bhaijaan 2', 'Fredoka', system-ui, sans-serif; }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body { height: 100%; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+
+body {
+	font-family: var(--font);
+	color: var(--ink);
+	background: #9fdcff;
+	overflow: hidden;
+	-webkit-tap-highlight-color: transparent;
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
+	touch-action: none;
+}
+
+::selection { background: var(--sun); color: var(--ink); }
+
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+button:focus-visible, input:focus-visible { outline: 4px solid var(--ink); outline-offset: 3px; }
+.hidden { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+svg { display: block; }
+
+/* ---------- the field fills the screen ---------- */
+#stage { position: fixed; inset: 0; z-index: 0; background: linear-gradient(#3fb2ff, #9fdcff 60%, #f3d39c 60%); }
+#stage canvas { display: block; touch-action: none; }
+
+body.at-start #stage::after, body.at-lobby #stage::after {
+	content: '';
+	position: fixed;
+	inset: 0;
+	background: radial-gradient(ellipse at 50% 45%, rgba(36, 18, 77, 0.04), rgba(36, 18, 77, 0.42));
+	pointer-events: none;
+}
+
+/* the light's glow round the edge of the screen (red pulses while Tilly is watching) */
+#edge {
+	position: fixed;
+	inset: 0;
+	z-index: 2;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 0.25s, box-shadow 0.25s;
+}
+
+body.racing.light-green #edge { opacity: 1; box-shadow: inset 0 0 0 7px rgba(47, 209, 106, 0.85), inset 0 0 70px 10px rgba(47, 209, 106, 0.35); }
+body.racing.light-red #edge { opacity: 1; box-shadow: inset 0 0 0 9px rgba(255, 71, 98, 0.9), inset 0 0 110px 22px rgba(255, 71, 98, 0.42); }
+body.racing.watching #edge { animation: watch 0.9s ease-in-out infinite; }
+
+@keyframes watch { 50% { box-shadow: inset 0 0 0 12px rgba(255, 71, 98, 1), inset 0 0 150px 34px rgba(255, 71, 98, 0.5); } }
+
+/* ---------- frosted surfaces ----------
+   (no backdrop blur: blurring the live 3D behind every button made the GPU redo it each frame; the near-opaque glass reads the same) */
+.round-btn, .pill-btn, .card, .lobby-card {
+	background: var(--glass);
+	border: 1.5px solid var(--glass-edge);
+	box-shadow: var(--shadow);
+}
+
+.round-btn svg, .pill-btn svg, .vol svg { fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.round-btn svg .f, .pill-btn svg .f, .vol svg .f { fill: var(--ink); stroke: none; }
+
+/* ---------- top bar (menus only) ---------- */
+.topbar {
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: 0;
+	z-index: 20;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: calc(14px + env(safe-area-inset-top, 0px)) max(var(--pad), env(safe-area-inset-right, 0px)) 0 max(var(--pad), env(safe-area-inset-left, 0px));
+	transition: opacity 0.3s, transform 0.3s;
+	pointer-events: none;
+}
+
+.topbar > * { pointer-events: auto; }
+body.racing .topbar { opacity: 0; transform: translateY(-120%); }
+body.racing .topbar > * { pointer-events: none; }
+body.paused .topbar { opacity: 1; transform: none; z-index: 60; }
+body.paused .topbar > * { pointer-events: auto; }
+.spacer { flex: 1; }
+
+.round-btn {
+	position: relative;
+	display: grid;
+	place-items: center;
+	flex: 0 0 auto;
+	width: 56px;
+	height: 56px;
+	border-radius: 20px;
+	transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s;
+}
+
+.round-btn svg { width: 28px; height: 28px; }
+.round-btn:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
+.round-btn:active { transform: scale(0.9); }
+.round-btn.off { opacity: 0.45; }
+.round-btn.off::after { content: ''; position: absolute; width: 34px; height: 3px; border-radius: 2px; background: var(--ink); transform: rotate(-45deg); }
+
+/* ---------- screens ---------- */
+.screen {
+	position: fixed;
+	inset: 0;
+	z-index: 10;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	padding: calc(86px + env(safe-area-inset-top, 0px)) var(--pad) calc(var(--pad) + env(safe-area-inset-bottom, 0px));
+	overflow-y: auto;
+}
+
+.screen.active { display: flex; animation: screen-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+
+@keyframes screen-in { from { opacity: 0; transform: scale(0.94) translateY(16px); } }
+
+/* ---------- title ---------- */
+.title-wrap { display: flex; flex-direction: column; align-items: center; text-align: center; gap: clamp(8px, 2vh, 16px); }
+
+/* a little traffic light that blinks red, green, red… */
+.lamp-mark {
+	display: flex;
+	gap: 10px;
+	padding: 10px 14px;
+	border-radius: 999px;
+	background: #2e2645;
+	border: 3px solid var(--ink);
+	box-shadow: 0 6px 0 var(--ink), 0 16px 26px rgba(36, 18, 77, 0.35);
+	margin-bottom: 4px;
+}
+
+.lamp-mark i { width: 34px; height: 34px; border-radius: 50%; background: #5a2433; }
+.lamp-mark .g { background: #1f4a35; animation: lamp-g 2.4s steps(1) infinite; }
+.lamp-mark .r { animation: lamp-r 2.4s steps(1) infinite; }
+
+@keyframes lamp-r { 0%, 49% { background: #5a2433; box-shadow: none; } 50%, 100% { background: var(--stop); box-shadow: 0 0 18px 4px rgba(255, 71, 98, 0.8); } }
+@keyframes lamp-g { 0%, 49% { background: var(--go); box-shadow: 0 0 18px 4px rgba(47, 209, 106, 0.8); } 50%, 100% { background: #1f4a35; box-shadow: none; } }
+
+.title {
+	font-size: clamp(50px, 9vw, 104px);
+	font-weight: 800;
+	line-height: 1.05;
+	letter-spacing: -0.01em;
+	color: #ffffff;
+	paint-order: stroke fill;
+	-webkit-text-stroke: clamp(8px, 1.4vw, 14px) var(--ink);
+	text-shadow: 0 8px 0 var(--stop), 0 10px 0 var(--ink), 0 22px 30px rgba(36, 18, 77, 0.35);
+	text-wrap: balance;
+}
+
+html[lang='ar'] .title { line-height: 1.35; }
+
+.tagline {
+	max-width: 30ch;
+	font-size: clamp(18px, 2.6vw, 26px);
+	font-weight: 700;
+	color: #ffffff;
+	text-shadow: 0 2px 0 var(--ink), 0 4px 14px rgba(36, 18, 77, 0.55);
+	text-wrap: balance;
+}
+
+/* the big sunny "go" button */
+.big-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+	min-height: 76px;
+	padding: 0 40px 0 30px;
+	border-radius: 999px;
+	background: linear-gradient(180deg, var(--sun-light), var(--sun) 55%, #f2b318);
+	border: 3px solid var(--ink);
+	box-shadow: 0 7px 0 var(--ink), 0 18px 30px rgba(36, 18, 77, 0.3);
+	font-size: clamp(26px, 3.6vw, 36px);
+	font-weight: 800;
+	color: var(--ink);
+	transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s;
+	animation: breathe 2.4s ease-in-out infinite;
+}
+
+html[dir='rtl'] .big-btn { padding: 0 30px 0 40px; }
+html[dir='rtl'] .big-btn svg, html[dir='rtl'] .back-ic { transform: scaleX(-1); }
+.big-btn svg { width: 34px; height: 34px; fill: var(--ink); }
+.big-btn:hover { transform: translateY(-2px); }
+.big-btn:active { transform: translateY(5px); box-shadow: 0 2px 0 var(--ink), 0 8px 16px rgba(36, 18, 77, 0.3); animation: none; }
+.big-btn:disabled { filter: grayscale(0.8); opacity: 0.6; animation: none; }
+
+@keyframes breathe { 50% { transform: scale(1.045); } }
+
+/* ---------- who plays ---------- */
+.lobby-card {
+	width: 100%;
+	max-width: 860px;
+	padding: clamp(14px, 2.4vw, 24px);
+	border-radius: 34px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: clamp(10px, 1.8vh, 16px);
+}
+
+.lobby-card .pp-pick { background: none; box-shadow: none; padding: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+.opt { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.opt-label { font-size: clamp(17px, 2.4vw, 21px); font-weight: 700; color: var(--ink-soft); }
+.seg { display: flex; gap: 10px; padding: 6px; border-radius: 26px; background: rgba(36, 18, 77, 0.08); }
+
+.seg-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 64px;
+	padding: 0 20px 0 14px;
+	border-radius: 20px;
+	font-size: clamp(17px, 2.2vw, 20px);
+	font-weight: 700;
+	color: var(--ink-soft);
+	transition: background 0.2s, color 0.2s, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s;
+}
+
+html[dir='rtl'] .seg-btn { padding: 0 14px 0 20px; }
+.seg-btn svg { width: 40px; height: 40px; }
+.seg-btn svg .o { fill: none; stroke: currentColor; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+.seg-btn svg .f { fill: currentColor; opacity: 0.85; }
+.seg-btn[aria-checked='true'] { background: #fff; color: var(--ink); box-shadow: 0 4px 0 var(--ink-soft), 0 10px 20px rgba(36, 18, 77, 0.2); transform: translateY(-2px); }
+.seg-btn[data-diff='easy'][aria-checked='true'] svg .o, .seg-btn[data-diff='easy'][aria-checked='true'] svg .f { color: var(--go-deep); }
+.seg-btn[data-diff='tricky'][aria-checked='true'] svg .f { fill: var(--sun); stroke: var(--ink); stroke-width: 2; opacity: 1; }
+.seg-btn:active { transform: scale(0.94); }
+
+.row { position: relative; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center; }
+
+.pill-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	min-height: 64px;
+	min-width: 64px;
+	padding: 0 22px;
+	border-radius: 999px;
+	font-size: clamp(17px, 2.2vw, 20px);
+	font-weight: 700;
+	transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.pill-btn svg { width: 26px; height: 26px; }
+.pill-btn:active { transform: scale(0.93); }
+
+/* ---------- in the race ---------- */
+.hud { position: fixed; inset: 0; z-index: 12; display: none; pointer-events: none; }
+body.racing .hud { display: block; }
+body.paused .hud, body.results .hud { visibility: hidden; }
+body.results #edge { opacity: 0 !important; }
+
+.hud-top {
+	position: absolute;
+	top: calc(10px + env(safe-area-inset-top, 0px));
+	left: 50%;
+	translate: -50% 0;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.hud-top > * { pointer-events: auto; }
+.round-btn.small { width: 52px; height: 52px; border-radius: 18px; }
+
+/* the light: huge, an icon AND a word, so it reads with no reading */
+.light {
+	--c: var(--stop);
+	--cd: var(--stop-deep);
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: clamp(190px, 26vw, 300px);
+	justify-content: center;
+	padding: 8px 26px 8px 12px;
+	border-radius: 999px;
+	background: var(--c);
+	border: 3.5px solid var(--ink);
+	box-shadow: 0 6px 0 var(--ink), 0 14px 30px color-mix(in srgb, var(--c) 55%, transparent);
+	color: #fff;
+	pointer-events: none !important;
+	transition: background 0.18s, box-shadow 0.18s;
+}
+
+html[dir='rtl'] .light { padding: 8px 12px 8px 26px; }
+.light.green { --c: var(--go); --cd: var(--go-deep); }
+.light.count { --c: var(--sun); color: var(--ink); }
+.light.flip { animation: flip 0.45s cubic-bezier(0.3, 1.8, 0.5, 1); }
+
+@keyframes flip { 0% { transform: scale(0.7); } 60% { transform: scale(1.12); } }
+
+.light-ic { width: clamp(46px, 6vw, 60px); height: clamp(46px, 6vw, 60px); flex: none; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: inset 0 -4px 0 rgba(36, 18, 77, 0.15); }
+.light-ic svg { width: 76%; height: 76%; }
+.light b { font-size: clamp(28px, 4.4vw, 46px); font-weight: 800; line-height: 1.1; paint-order: stroke fill; -webkit-text-stroke: 6px var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.light.count b { -webkit-text-stroke: 0; }
+
+.round-dots { display: flex; gap: 6px; padding: 10px 12px; border-radius: 999px; background: var(--glass); box-shadow: var(--shadow); pointer-events: none !important; }
+.round-dots i { width: 14px; height: 14px; border-radius: 50%; background: rgba(36, 18, 77, 0.18); transition: background 0.3s, transform 0.3s; }
+.round-dots i.on { background: var(--sun); box-shadow: 0 0 0 2.5px var(--ink); transform: scale(1.15); }
+.round-dots i.done { background: var(--ink-soft); }
+
+/* the progress rail: every runner's head on its way to the flag */
+.rail {
+	position: absolute;
+	top: calc(96px + env(safe-area-inset-top, 0px));
+	left: 50%;
+	translate: -50% 0;
+	width: min(52vw, 640px);
+	height: 40px;
+}
+
+.rail-line { position: absolute; inset: 15px 0; border-radius: 6px; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.95) 0 14px, rgba(255, 255, 255, 0.55) 14px 22px); box-shadow: 0 0 0 2.5px var(--ink), 0 6px 14px rgba(36, 18, 77, 0.25); }
+.rail-flag {
+	position: absolute;
+	inset-inline-end: -22px;
+	top: -2px;
+	width: 34px;
+	height: 44px;
+	background:
+		conic-gradient(var(--ink) 25%, #fff 0 50%, var(--ink) 0 75%, #fff 0) 0 0 / 12px 12px;
+	-webkit-mask: linear-gradient(#000, #000) 0 0 / 100% 26px no-repeat, linear-gradient(#000, #000) 0 0 / 4px 100% no-repeat;
+	mask: linear-gradient(#000, #000) 0 0 / 100% 26px no-repeat, linear-gradient(#000, #000) 0 0 / 4px 100% no-repeat;
+	border-radius: 3px;
+}
+
+.rail-dot {
+	position: absolute;
+	top: 50%;
+	inset-inline-start: 0;
+	width: 16px;
+	height: 16px;
+	margin-inline-start: -8px;
+	translate: 0 -50%;
+	border-radius: 50%;
+	background: var(--c);
+	box-shadow: 0 0 0 2.5px #fff, 0 2px 6px rgba(36, 18, 77, 0.3);
+}
+
+.rail-dot.me { width: 44px; height: 44px; margin-inline-start: -22px; z-index: 2; background: #fff; box-shadow: 0 0 0 4px var(--c), 0 4px 10px rgba(36, 18, 77, 0.35); overflow: hidden; }
+.rail-dot.me img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+.rail-dot.out { opacity: 0.35; filter: grayscale(1); animation: wobble 0.5s ease-in-out 2; }
+
+/* runners still in the race */
+.left-pill { display: flex; align-items: center; gap: 4px; padding: 4px 14px 4px 6px; border-radius: 999px; background: var(--glass); box-shadow: var(--shadow); pointer-events: none !important; }
+html[dir='rtl'] .left-pill { padding: 4px 6px 4px 14px; }
+.left-pill span { width: 38px; height: 38px; }
+.left-pill span svg { width: 100%; height: 100%; }
+.left-pill b { font-size: 26px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.left-pill.drop { animation: drop 0.6s cubic-bezier(0.3, 1.8, 0.5, 1); }
+
+@keyframes drop { 0% { transform: scale(1); } 30% { transform: scale(1.35); background: #ffe1e6; } }
+
+/* the hold buttons: one per player, in their own corner */
+.pads { position: absolute; inset: 0; }
+
+.pad {
+	--c: #ff5d73;
+	position: absolute;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	pointer-events: auto;
+	touch-action: none;
+}
+
+.pad.c0 { left: max(var(--pad), env(safe-area-inset-left, 0px)); bottom: max(var(--pad), env(safe-area-inset-bottom, 0px)); }
+.pad.c1 { right: max(var(--pad), env(safe-area-inset-right, 0px)); bottom: max(var(--pad), env(safe-area-inset-bottom, 0px)); }
+.pad.c2 { left: max(var(--pad), env(safe-area-inset-left, 0px)); top: calc(var(--pad) + 40px + env(safe-area-inset-top, 0px)); flex-direction: column-reverse; }
+.pad.c3 { right: max(var(--pad), env(safe-area-inset-right, 0px)); top: calc(var(--pad) + 40px + env(safe-area-inset-top, 0px)); flex-direction: column-reverse; }
+
+.pad-btn {
+	position: relative;
+	width: var(--pad-size);
+	height: var(--pad-size);
+	border-radius: 50%;
+	background: radial-gradient(circle at 50% 35%, #fff, color-mix(in srgb, var(--c) 28%, #fff));
+	border: 3.5px solid var(--ink);
+	box-shadow: 0 0 0 9px var(--c), 0 0 0 12.5px var(--ink), 0 14px 26px rgba(36, 18, 77, 0.35);
+	overflow: visible;
+	touch-action: none;
+	transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.16s;
+}
+
+.pad-btn img { position: absolute; inset: 6% 6% 0; width: 88%; height: 94%; object-fit: contain; object-position: 50% 100%; border-radius: 0 0 999px 999px; pointer-events: none; -webkit-user-drag: none; }
+.pad-btn::after { content: ''; position: absolute; inset: -14px; border-radius: 50%; } /* a forgiving hit area */
+
+.pad.held .pad-btn { transform: scale(0.9) translateY(4px); box-shadow: 0 0 0 9px var(--c), 0 0 0 12.5px var(--ink), 0 0 34px 18px color-mix(in srgb, var(--c) 70%, transparent); }
+body.light-red .pad.held .pad-btn { animation: shiver 0.12s linear infinite; }
+
+@keyframes shiver { 50% { translate: 2px 0; } }
+
+.pad-name {
+	max-width: calc(var(--pad-size) + 40px);
+	margin-top: 10px;
+	padding: 2px 14px;
+	border-radius: 999px;
+	background: var(--c);
+	border: 2.5px solid var(--ink);
+	color: #fff;
+	font-size: 18px;
+	font-weight: 800;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.pad.c2 .pad-name, .pad.c3 .pad-name { margin: 0 0 10px; }
+
+/* the speech bubble on a pad: "Tap!" before the race, "Ready!", "Oops!" when caught */
+.pad-say {
+	position: absolute;
+	bottom: calc(100% + 4px);
+	left: 50%;
+	translate: -50% 0;
+	padding: 4px 14px;
+	border-radius: 16px;
+	background: #fff;
+	border: 3px solid var(--ink);
+	font-size: 20px;
+	font-weight: 800;
+	white-space: nowrap;
+	opacity: 0;
+	transform: scale(0.4);
+	transition: opacity 0.2s, transform 0.3s cubic-bezier(0.3, 1.8, 0.5, 1);
+	pointer-events: none;
+}
+
+.pad.c2 .pad-say, .pad.c3 .pad-say { bottom: auto; top: calc(100% + 4px); }
+.pad.say .pad-say { opacity: 1; transform: none; }
+.pad.waiting .pad-btn { animation: tap-me 1s ease-in-out infinite; }
+.pad.ready .pad-btn::before { content: ''; position: absolute; right: -10px; top: -10px; z-index: 2; width: 38px; height: 38px; border-radius: 50%; background: var(--go) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%23fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 72% no-repeat; border: 3px solid var(--ink); animation: pop-in 0.4s cubic-bezier(0.3, 1.8, 0.5, 1); }
+/* out of this race: the button goes grey and still, the "Out!" bubble stays */
+.pad.out .pad-btn { animation: wobble 0.5s ease-in-out 2; filter: grayscale(1) brightness(1.05); box-shadow: 0 0 0 9px #b9b2c9, 0 0 0 12.5px var(--ink), 0 10px 18px rgba(36, 18, 77, 0.25); }
+.pad.out .pad-btn img { opacity: 0.6; }
+.pad.out.held .pad-btn { transform: none; }
+.pad.out .pad-say { color: var(--stop-deep); }
+.pad.out .pad-hint { display: none; }
+.pad.done .pad-btn { box-shadow: 0 0 0 9px var(--sun), 0 0 0 12.5px var(--ink), 0 0 30px 12px rgba(255, 210, 63, 0.7); }
+
+/* a finger showing how to hold, on the first race */
+.pad-hint {
+	position: absolute;
+	top: 46%;
+	inset-inline-start: 62%;
+	width: 54px;
+	height: 54px;
+	pointer-events: none;
+	opacity: 0;
+	filter: drop-shadow(0 4px 4px rgba(36, 18, 77, 0.35));
+}
+
+.pad.hint .pad-hint { opacity: 1; animation: press 1.4s ease-in-out infinite; }
+
+@keyframes press { 0%, 100% { transform: translate(14px, 14px); } 40%, 70% { transform: translate(0, 0) scale(0.92); } }
+@keyframes tap-me { 50% { transform: scale(1.08); } }
+@keyframes wobble { 20% { rotate: -12deg; } 40% { rotate: 10deg; } 60% { rotate: -7deg; } 80% { rotate: 4deg; } }
+@keyframes pop-in { from { transform: scale(0); } }
+
+.start-now { position: absolute; left: 50%; bottom: calc(var(--pad) + env(safe-area-inset-bottom, 0px)); translate: -50% 0; pointer-events: auto; min-height: 56px; }
+
+/* "Round 2 · Sunset Beach" sweeps in at the start of each round */
+.round-card {
+	position: absolute;
+	top: 38%;
+	left: 50%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 10px 40px 14px;
+	border-radius: 30px;
+	background: var(--cream);
+	border: 3.5px solid var(--ink);
+	box-shadow: 0 8px 0 var(--ink), 0 22px 40px rgba(36, 18, 77, 0.35);
+	translate: -50% -50%;
+	opacity: 0;
+	transform: scale(0.5) rotate(-6deg);
+	pointer-events: none;
+}
+
+.round-card.show { animation: round-in 2.6s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.round-card small { font-size: clamp(18px, 2.4vw, 24px); font-weight: 700; color: var(--ink-soft); }
+.round-card b { font-size: clamp(32px, 5vw, 54px); font-weight: 800; line-height: 1.15; }
+
+@keyframes round-in {
+	0% { opacity: 0; transform: scale(0.5) rotate(-6deg); }
+	14%, 82% { opacity: 1; transform: scale(1) rotate(-2deg); }
+	100% { opacity: 0; transform: scale(0.9) translateY(-30px); }
+}
+
+/* ---------- overlays: pause + results ---------- */
+.overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 50;
+	display: grid;
+	place-items: center;
+	padding: var(--pad);
+	background: rgba(36, 18, 77, 0.42);
+	animation: fade-in 0.3s ease-out both;
+}
+
+/* the results sit to one side so the 3D podium stays in view */
+.overlay.result { background: linear-gradient(90deg, transparent 40%, rgba(36, 18, 77, 0.35)); justify-items: end; }
+html[dir='rtl'] .overlay.result { background: linear-gradient(270deg, transparent 40%, rgba(36, 18, 77, 0.35)); }
+
+@keyframes fade-in { from { opacity: 0; } }
+
+.card {
+	position: relative;
+	width: min(560px, 100%);
+	padding: clamp(20px, 3vw, 32px);
+	border-radius: 36px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 18px;
+	text-align: center;
+	animation: card-in 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+
+@keyframes card-in { from { opacity: 0; transform: scale(0.6) translateY(30px); } }
+
+.card h2 { font-size: clamp(28px, 4.2vw, 42px); font-weight: 800; line-height: 1.2; text-wrap: balance; }
+
+.vol { display: flex; align-items: center; gap: 12px; width: min(340px, 100%); }
+.vol svg { width: 30px; height: 30px; flex: 0 0 auto; }
+.vol input { flex: 1; height: 44px; -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer; }
+.vol input::-webkit-slider-runnable-track { height: 14px; border-radius: 7px; background: linear-gradient(90deg, var(--go-deep), var(--go)); border: 2.5px solid var(--ink); }
+.vol input::-moz-range-track { height: 14px; border-radius: 7px; background: linear-gradient(90deg, var(--go-deep), var(--go)); border: 2.5px solid var(--ink); }
+.vol input::-webkit-slider-thumb { -webkit-appearance: none; width: 36px; height: 36px; margin-top: -13px; border-radius: 50%; background: var(--sun); border: 3px solid var(--ink); box-shadow: 0 4px 8px rgba(36, 18, 77, 0.3); }
+.vol input::-moz-range-thumb { width: 32px; height: 32px; border-radius: 50%; background: var(--sun); border: 3px solid var(--ink); }
+
+.result-card { width: min(470px, 100%); max-height: calc(100dvh - 2 * var(--pad)); overflow-y: auto; gap: 14px; }
+
+.ranks { list-style: none; width: 100%; display: flex; flex-direction: column; gap: 8px; }
+
+.rank {
+	--c: #8fa3b8;
+	display: grid;
+	grid-template-columns: 34px 58px 1fr auto;
+	align-items: center;
+	gap: 10px;
+	padding: 4px 16px 4px 8px;
+	border-radius: 24px;
+	background: #ffffffe0;
+	border: 3px solid transparent;
+	animation: row-in 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+
+html[dir='rtl'] .rank { padding: 4px 8px 4px 16px; }
+.rank.me { border-color: var(--c); }
+.rank.top { box-shadow: 0 5px 0 var(--c), 0 12px 24px rgba(36, 18, 77, 0.18); }
+.rank.bot { opacity: 0.78; }
+.rank .place { font-size: 24px; font-weight: 800; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.rank .who { width: 58px; height: 58px; border-radius: 50%; background: radial-gradient(circle at 50% 35%, #fff, color-mix(in srgb, var(--c) 30%, #fff)); box-shadow: 0 0 0 3px var(--c); overflow: hidden; }
+.rank .who img, .rank .who svg { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+.rank b { font-size: clamp(18px, 2.4vw, 22px); font-weight: 800; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank .meta { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 19px; font-variant-numeric: tabular-nums; direction: ltr; }
+.rank .meta svg { width: 26px; height: 26px; fill: var(--sun); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
+.rank .best { padding: 0 8px; border-radius: 999px; background: var(--go); color: #fff; font-size: 14px; }
+
+@keyframes row-in { from { opacity: 0; transform: translateY(16px) scale(0.92); } }
+
+.next-btn { gap: 14px; font-size: clamp(20px, 2.8vw, 26px); }
+
+.next-ring {
+	--f: 1;
+	width: 34px;
+	height: 34px;
+	border-radius: 50%;
+	background: conic-gradient(var(--ink) calc(var(--f) * 360deg), rgba(36, 18, 77, 0.15) 0);
+	-webkit-mask: radial-gradient(circle, transparent 9px, #000 10px);
+	mask: radial-gradient(circle, transparent 9px, #000 10px);
+}
+
+.next-ring.off { display: none; }
+
+/* ---------- small and short screens ---------- */
+@media (max-height: 640px) {
+	.screen { padding-top: calc(74px + env(safe-area-inset-top, 0px)); }
+	.big-btn { min-height: 64px; }
+	.rail { top: calc(78px + env(safe-area-inset-top, 0px)); }
+	.light { padding-top: 5px; padding-bottom: 5px; }
+}
+
+@media (max-width: 720px) {
+	.rail { width: 46vw; }
+	.round-dots { display: none; }
+	.left-pill b { font-size: 20px; }
+	.left-pill span { width: 30px; height: 30px; }
+	.overlay.result { justify-items: center; align-items: end; background: linear-gradient(transparent 30%, rgba(36, 18, 77, 0.4)); }
+	.result-card { max-height: 62dvh; }
+}
+
+@media (max-width: 560px) {
+	.opt { justify-content: center; text-align: center; }
+	.light { min-width: 0; }
+	/* a phone held upright: the top corners sit below the light and the rail */
+	:root { --pad-size: clamp(84px, 24vw, 104px); }
+	.pad.c2, .pad.c3 { top: calc(150px + env(safe-area-inset-top, 0px)); }
+	.rail { width: 62vw; }
+	.left-pill { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.big-btn, .lamp-mark i, .pad.waiting .pad-btn, .pad-hint, body.racing.watching #edge { animation: none !important; }
+}

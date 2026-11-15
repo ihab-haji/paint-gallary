@@ -8,12 +8,14 @@
      hot.t / hot.T      seconds lived / the second it pops
      hot.v              how far it has grown (0..1) -> hot.stage 1..4
      hot.state          'drop' arriving · 'held' · 'fly' · 'burst' popping · 'gone'
+     hot.pos            where it is (metres, a THREE.Vector3)
      hot.grace          after a catch it cannot pop for this long
      hot.rush(sec)      "last second": it will pop in sec, and swells fast
      hot.extend(sec)    the shield bought more time */
 (function () {
 	'use strict';
 	const BP = (window.BP = window.BP || {});
+	const T = window.THREE;
 	const rand = (a, b) => a + Math.random() * (b - a);
 
 	// the growth story: [[time, growth], ...] from 0,0 to T,end
@@ -37,14 +39,15 @@
 	}
 
 	class Hot {
-		constructor(scene, {kind, T, fake = false}) {
-			this.scene = scene;
+		constructor(game, {kind, T: fuse, fake = false}) {
+			this.game = game;
+			this.st = game.stage; // the 3D stage (this.stage is the 1..4 danger stage)
 			this.kind = kind;
 			this.fake = fake;
-			this.T = T;
+			this.T = fuse;
 			this.t = 0;
 			const [lo, hi] = BP.CONFIG.popAt;
-			this.pts = story(T, rand(lo, hi));
+			this.pts = story(fuse, rand(lo, hi));
 			this.v = 0;
 			this.shown = 0; // what you see follows v a moment behind, so surges look like air rushing in
 			this.rate = 0;
@@ -59,19 +62,18 @@
 			this.mulTo = 1;
 			this.sq = 0; // squash and stretch, on a spring
 			this.sqV = 0;
-			this.x = scene.L.center.x;
-			this.y = -200;
-			this.pull = {x: 0, y: 0}; // a finger dragging it
-			this.lunge = {x: 0, y: 0}; // a fake throw
+			this.pos = new T.Vector3(0, 9, 0);
+			this.vel = new T.Vector3();
+			this.pull = new T.Vector3(); // a finger dragging it
+			this.lunge = new T.Vector3(); // a fake throw
 			this.spin = 0;
-			this.vx = 0; // it follows its holder on a spring, so it settles with a soft overshoot
-			this.vy = 0;
-			this.trail = []; // where it has just flown: the ribbon is drawn through these
+			this.flightDir = new T.Vector3(1, 0, 0);
 			this.lastStage = 1;
-			this.c = scene.add.container(this.x, this.y).setDepth(5000);
-			this.in = scene.add.container(0, 0);
-			this.c.add(this.in);
-			this.line = scene.add.graphics().setDepth(4990);
+			this._a = new T.Vector3();
+		}
+
+		get x() {
+			return this.pos.x;
 		}
 
 		get stage() {
@@ -117,12 +119,20 @@
 			this.sqV += power;
 		}
 
-		// where it rests when this buddy holds it: out towards the middle of the party
-		anchor(b = this.holder) {
-			const m = b.mid;
-			const reach = 108 + this.r * 0.95; // far enough out that even a huge one does not hide the holder's face
+		holdY() {
+			return 1;
+		}
 
-			return {x: m.x + b.seat.dir.x * reach, y: m.y - 8 + b.seat.dir.y * reach};
+		reach() {
+			return 0.42 + this.r * 0.8;
+		}
+
+		// where it rests when this buddy holds it: out towards the middle, at arm's length
+		anchor(b = this.holder, out = this._a) {
+			const reach = this.reach();
+			const d = b.seat.dir;
+
+			return out.set(b.seat.x + b.kx + d.x * reach, this.holdY(), b.seat.z + b.kz + d.z * reach);
 		}
 
 		attach(b) {
@@ -132,9 +142,7 @@
 			b.incoming = null;
 			this.state = 'held';
 			this.held = 0;
-			this.grace = Math.max(this.grace, BP.CONFIG[this.scene.cfg.speed].grace);
-			this.c.rotation = 0;
-			this.c.setScale(1);
+			this.grace = Math.max(this.grace, BP.CONFIG[this.game.cfg.speed].grace);
 			this.kick(-7);
 		}
 
@@ -164,31 +172,28 @@
 				const a = this.anchor();
 				const tx = a.x + this.pull.x + this.lunge.x;
 				const ty = a.y + this.pull.y + this.lunge.y;
-				this.vx += ((tx - this.x) * 190 - this.vx * 21) * dt;
-				this.vy += ((ty - this.y) * 190 - this.vy * 21) * dt;
-				this.x += this.vx * dt;
-				this.y += this.vy * dt;
+				const tz = a.z + this.pull.z + this.lunge.z;
+				this.vel.x += ((tx - this.pos.x) * 190 - this.vel.x * 21) * dt;
+				this.vel.y += ((ty - this.pos.y) * 190 - this.vel.y * 21) * dt;
+				this.vel.z += ((tz - this.pos.z) * 190 - this.vel.z * 21) * dt;
+				this.pos.addScaledVector(this.vel, dt);
 			}
-			if (this.stage !== this.lastStage) {
-				if (this.stage > this.lastStage) this.onStage(this.stage);
-				this.lastStage = this.stage;
+			const st = this.stage;
+			if (st !== this.lastStage) {
+				if (st > this.lastStage) this.onStage(st);
+				this.lastStage = st;
 			}
 			this.draw(dt, t);
 		}
 
-		// a throw is in the air: PassManager moves it, this keeps it stretched along its path and spinning
-		fly(x, y, angle, dt) {
-			// remember how fast it was going, so the catch carries the throw's swing
-			if (dt > 0) {
-				this.vx = (x - this.x) / dt * 0.35;
-				this.vy = (y - this.y) / dt * 0.35;
-			}
-			this.x = x;
-			this.y = y;
-			this.trail.push({x, y, t: this.scene.time.now});
-			if (this.trail.length > 60) this.trail.shift();
-			this.flightAngle = angle;
+		// a throw is in the air: PassManager moves it, this keeps it stretched along its path and tumbling
+		fly(p, dir, dt) {
+			if (dt > 0) this.vel.copy(p).sub(this.pos).multiplyScalar(0.35 / dt);
+			this.pos.copy(p);
+			this.flightDir.copy(dir).normalize();
 			this.spin += dt * 9;
+			const round = this.game.round;
+			this.game.fx.trail(p, this.ribbonTint || 0xffffff, this.r * 0.9, round && round.combo >= 4);
 		}
 
 		onStage() {}
@@ -201,15 +206,11 @@
 			this.detach();
 			if (this.target) this.target.incoming = null;
 			this.target = null;
-			if (this.tween) this.tween.stop();
-			this.c.destroy();
-			this.line.destroy();
-			this.extras().forEach((o) => o.destroy());
+			if (this.tween) this.tween.dead = true;
+			this.remove();
 		}
 
-		extras() {
-			return [];
-		}
+		remove() {}
 	}
 
 	BP.Hot = Hot;

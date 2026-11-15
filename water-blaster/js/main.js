@@ -1,4 +1,4 @@
-/* Water Blaster Arena: the page (menus + ScoreManager). Starts Phaser and runs the screens:
+/* Water Blaster Arena: the page (menus + ScoreManager). Starts the 3D stage (Kit3D) and runs the screens:
      start → who plays (+ game mode, arena) → pick your splasher and blaster → ready → play → round winner → next round …
    Pause, language, sound, music and volume. The arena scene is always running: behind the menus the splashers
    play by themselves; Play restarts the same scene with the chosen players. Round wins are kept per player
@@ -10,21 +10,11 @@
 	const S = WB.Sound;
 	const PP = window.PartyPlayers;
 	const $ = (id) => document.getElementById(id);
-	const HTTP = location.protocol.startsWith('http');
-	WB.events = new Phaser.Events.EventEmitter();
-	WB.reducedMotion = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+	WB.events = new Kit3D.Emitter();
+	WB.reducedMotion = Kit3D.reducedMotion;
 
-	const dpr = window.devicePixelRatio || 1;
-	const zoom = () => Math.max(1, Math.min(2, Math.round(Math.min((innerWidth * dpr) / WB.Layout.W, (innerHeight * dpr) / WB.Layout.H) * 10) / 10));
-	WB.Z = zoom();
-
-	function refit() {
-		if (!WB.game || !WB.Layout.refit()) return false;
-		WB.Z = zoom();
-		WB.game.scale.resize(Math.round(WB.Layout.W * WB.Z), Math.round(WB.Layout.H * WB.Z));
-
-		return true;
-	}
+	// the arena's width follows the screen's shape; the camera refits by itself on every resize
+	const refit = () => !!WB.game && WB.Layout.refit();
 
 	const BOTS = [
 		{id: 'bot', color: '#22c55e', name: {ar: 'بَطْبُوطَة', en: 'Ducky'}},
@@ -108,16 +98,15 @@
 		$('pick').classList.toggle('active', name === 'at-pick');
 	}
 
-	const scene = () => WB.game && WB.game.scene.getScene('game');
+	const scene = () => WB.game;
 	const match = {cfg: null, round: 1, wins: {}};
 	let picker = null;
 	let nextTimer = 0;
 
 	function restartScene(cfg) {
 		refit();
-		const sc = scene();
-		if (WB.game.scene.isPaused('game')) WB.game.scene.resume('game');
-		sc.scene.restart(cfg);
+		WB.stage.paused = false;
+		WB.game.start(cfg);
 	}
 
 	function startRound() {
@@ -161,7 +150,8 @@
 		if (!b.contains('playing') && !b.contains('ready')) return;
 		const sc = scene();
 		if (sc.input2) sc.input2.releaseAll();
-		WB.game.scene.pause('game');
+		WB.stage.releaseAll();
+		WB.stage.paused = true;
 		S.stopSprays();
 		S.music(false);
 		b.add('paused');
@@ -172,7 +162,7 @@
 	function resume() {
 		$('pauseOverlay').classList.add('hidden');
 		document.body.classList.remove('paused');
-		WB.game.scene.resume('game');
+		WB.stage.paused = false;
 		const sc = scene();
 		if (sc.state === 'play') S.music(true, {fast: !!sc.splashTime});
 		else if (sc.state === 'ready') S.music(true, {menu: true});
@@ -410,11 +400,7 @@
 			clearTimeout(resizeT);
 			resizeT = setTimeout(() => {
 				const b = document.body.classList;
-				if ((b.contains('at-start') || b.contains('at-setup') || b.contains('at-pick')) && scene() && WB.Layout.refit()) {
-					WB.Z = zoom();
-					WB.game.scale.resize(Math.round(WB.Layout.W * WB.Z), Math.round(WB.Layout.H * WB.Z));
-					scene().scene.restart(WB.attractConfig());
-				}
+				if ((b.contains('at-start') || b.contains('at-setup') || b.contains('at-pick')) && scene() && WB.Layout.refit()) WB.game.start(WB.attractConfig());
 			}, 250);
 		});
 
@@ -439,21 +425,9 @@
 		fixSub();
 		$('troop').innerHTML = PP.PEOPLE.slice(0, 4).map((p, i) => `<img src="${WB.Art.portrait(WB.CHARS[i % 4], p.color)}" alt="">`).join('');
 		wire();
-		WB.game = new Phaser.Game({
-			// WebGL online; a page opened as a file can't send images to WebGL, so it draws with canvas
-			type: HTTP ? Phaser.AUTO : Phaser.CANVAS,
-			parent: 'stage',
-			width: Math.round(WB.Layout.W * WB.Z),
-			height: Math.round(WB.Layout.H * WB.Z),
-			backgroundColor: '#bfe6f5',
-			banner: false,
-			scale: {mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH},
-			physics: {default: 'arcade', arcade: {gravity: {x: 0, y: 0}, fixedStep: false}},
-			audio: {noAudio: true},
-			input: {activePointers: 8},
-			render: {antialias: true, powerPreference: 'high-performance'},
-			scene: [WB.GameScene]
-		});
+		WB.stage = new Kit3D.Stage($('stage'), {background: '#bfe6f5', fov: 30});
+		WB.game = new WB.Game(WB.stage);
+		WB.game.start(WB.attractConfig());
 	}
 
 	const fonts = document.fonts

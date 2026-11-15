@@ -1,4 +1,4 @@
-/* Balloon Panic: the page. Starts Phaser and runs the screens around the game:
+/* Balloon Panic: the page. Starts the 3D party (Kit3D + Three.js) and runs the screens around the game:
    title (the buddies play by themselves behind it) -> who plays -> 3, 2, 1, GO -> the match -> the awards.
    Also pause, language, sound and music. */
 (function () {
@@ -9,21 +9,9 @@
 	const PEOPLE = BP.PEOPLE;
 	const CAST = BP.Art.CAST;
 	const $ = (id) => document.getElementById(id);
-	BP.events = new Phaser.Events.EventEmitter();
-	BP.reducedMotion = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-
-	// pixels per game unit: sharp on a Retina iPad, never more than 2x (keeps the GPU happy)
-	const dpr = window.devicePixelRatio || 1;
-	const zoom = () => Math.max(1, Math.min(2, Math.round(Math.min((innerWidth * dpr) / BP.Layout.W, (innerHeight * dpr) / BP.Layout.H) * 10) / 10));
-	BP.Z = zoom();
-
-	function refit() {
-		if (!BP.game || !BP.Layout.refit()) return false;
-		BP.Z = zoom();
-		BP.game.scale.resize(Math.round(BP.Layout.W * BP.Z), Math.round(BP.Layout.H * BP.Z));
-
-		return true;
-	}
+	BP.events = new window.Kit3D.Emitter();
+	BP.reducedMotion = window.Kit3D.reducedMotion;
+	let wasLand = BP.Layout.land();
 
 	/* ---------- what the family chose last time ---------- */
 	const KEY = 'bp-settings-v1';
@@ -100,17 +88,17 @@
 		$('lobby').classList.toggle('active', name === 'at-lobby');
 	}
 
-	const scene = () => BP.game && BP.game.scene.getScene('game');
+	const scene = () => BP.game;
 	let lastCfg = null;
 
 	function restart(cfg) {
 		$('pauseOverlay').classList.add('hidden');
 		$('resultOverlay').classList.add('hidden');
 		$('banner').classList.remove('show');
-		refit();
-		if (BP.game.scene.isPaused('game')) BP.game.scene.resume('game');
+		BP.stage.paused = false;
+		wasLand = BP.Layout.land();
 		S.quiet = cfg.mode === 'attract';
-		scene().scene.restart(cfg);
+		BP.game.start(cfg);
 	}
 
 	function toLobby() {
@@ -133,7 +121,7 @@
 		if (!b.contains('playing') && !b.contains('ready')) return;
 		const sc = scene();
 		if (sc.input2) sc.input2.releaseAll();
-		BP.game.scene.pause('game');
+		BP.stage.paused = true;
 		S.music(false);
 		b.add('paused');
 		$('pauseOverlay').classList.remove('hidden');
@@ -143,7 +131,7 @@
 	function resume() {
 		$('pauseOverlay').classList.add('hidden');
 		document.body.classList.remove('paused');
-		BP.game.scene.resume('game');
+		BP.stage.paused = false;
 		const sc = scene();
 		if (sc.round && (sc.round.state === 'play' || sc.round.state === 'boom')) S.music(true);
 	}
@@ -343,9 +331,13 @@
 			clearTimeout(resizeT);
 			resizeT = setTimeout(() => {
 				const b = document.body.classList;
-				if (!scene()) return;
-				if (b.contains('at-start') && refit()) restart(BP.attractConfig());
-				else if (b.contains('at-lobby') && refit()) restart(lobbyConfig());
+				const sc = scene();
+				if (!sc || !sc.cfg) return;
+				const turned = BP.Layout.land() !== wasLand;
+				// the screen turned: stand everybody where they fit the new shape (menus only; a match keeps its seats)
+				if (turned && b.contains('at-start')) restart(BP.attractConfig());
+				else if (turned && b.contains('at-lobby')) restart(lobbyConfig());
+				else sc.frame(sc.cfg.mode, null, null, true);
 			}, 250);
 		});
 
@@ -365,19 +357,16 @@
 		wire();
 		phase('at-start');
 		S.quiet = true;
-		BP.game = new Phaser.Game({
-			type: Phaser.AUTO,
-			parent: 'stage',
-			width: Math.round(BP.Layout.W * BP.Z),
-			height: Math.round(BP.Layout.H * BP.Z),
-			backgroundColor: '#2a1470',
-			banner: false,
-			scale: {mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH},
-			audio: {noAudio: true},
-			input: {activePointers: 6},
-			render: {antialias: true, powerPreference: 'high-performance'},
-			scene: [BP.GameScene]
-		});
+		try {
+			BP.stage = new window.Kit3D.Stage($('stage'), {background: '#9fe0ff'});
+		} catch (err) {
+			// no WebGL on this device: say so kindly instead of showing a blank screen
+			document.body.classList.add('no-3d');
+
+			return;
+		}
+		BP.game = new BP.Game(BP.stage);
+		BP.game.start(BP.attractConfig());
 	}
 
 	// wait (briefly) for the fonts, so the first texts are drawn in the right face

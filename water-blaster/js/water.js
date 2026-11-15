@@ -4,16 +4,20 @@
    and ends in exactly one place: on a splasher (wetness), on cover (a splash on the barrel), or on the floor
    (a splash and a puddle). A drop is used up on its first hit, so nothing is ever counted twice.
    Power shots are big blobs that burst and soak everyone near where they land.
-   Aim assist: the water goes where you walk, gently bending toward the nearest opponent in front of you. */
+   Aim assist: the water goes where you walk, gently bending toward the nearest opponent in front of you.
+   Drawn in 3D as two instanced meshes (glossy drops + a soft streak behind each), so hundreds cost two draw calls. */
 (function () {
 	'use strict';
 	const WB = (window.WB = window.WB || {});
+	const K = window.Kit3D;
+	const T = window.THREE;
 	const GRAV = 620;
 	const NOZZLE_Z = 52;
 	const HIT_R = 44; // generous: if it looks like it hit, it hit
 	const BODY_TOP = 120; // a drop higher than this flies over your head
 	const ASSIST = 0.62; // how far (radians) the aim may bend toward someone
 	const MAX = 260;
+	const U = 100;
 
 	// keep the three blasters simple and fair: same soaking power per second of hitting, different feel
 	const WEAPONS = {
@@ -24,19 +28,35 @@
 	WB.WEAPONS = WEAPONS;
 
 	class Water {
-		constructor(scene, L, k) {
+		constructor(scene, L) {
 			this.scene = scene;
 			this.L = L;
-			this.k = k;
 			this.drops = [];
 			this.free = [];
-			for (let i = 0; i < MAX; i++) {
-				const s = scene.add.image(0, 0, 'drop').setScale(k).setVisible(false);
-				this.free.push({s, on: false});
-			}
-			// every drop draws a glossy streak behind it, so a held blaster reads as one stream of water
-			this.trail = scene.add.graphics().setDepth(4000);
-			this.mist = scene.add.particles(0, 0, 'spray', {emitting: false, lifespan: 260, speed: {min: 30, max: 120}, scale: {start: 0.7 * k, end: 1.5 * k}, alpha: {start: 0.6, end: 0}}).setDepth(5200);
+			for (let i = 0; i < MAX; i++) this.free.push({i, on: false, tint: null});
+			const stage = scene.stage;
+			const geo = K.geo('drop3d', () => new T.SphereGeometry(1, 14, 10));
+			// the drops: glossy and bright, with a touch of colour from whoever fired them
+			this.mesh = new T.InstancedMesh(geo, new T.MeshPhysicalMaterial({color: '#ffffff', roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.05, transparent: true, opacity: 0.95, emissive: '#1f9be6', emissiveIntensity: 0.45}), MAX);
+			// the streaks: soft, longer and see-through, so a held blaster reads as one stream of water
+			this.trail = new T.InstancedMesh(geo, new T.MeshBasicMaterial({color: '#5cc8ff', transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false}), MAX);
+			[this.mesh, this.trail].forEach((m) => {
+				m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+				m.frustumCulled = false;
+				m.count = 0;
+				stage.world.add(m);
+			});
+			this.mesh.castShadow = true;
+			this.mesh.setColorAt(0, new T.Color('#ffffff'));
+			this.trail.setColorAt(0, new T.Color('#ffffff'));
+			this.m4 = new T.Matrix4();
+			this.q = new T.Quaternion();
+			this.v = new T.Vector3();
+			this.s = new T.Vector3();
+			this.dir = new T.Vector3();
+			this.Y = new T.Vector3(0, 1, 0);
+			this.c = new T.Color();
+			this.cw = new T.Color('#9fe3ff');
 		}
 
 		get count() {
@@ -100,7 +120,7 @@
 				f.fireT = 0;
 				// a dry blaster just dribbles
 				if (Math.random() < dt * 4) {
-					this.scene.fx.drip(f.x + Math.cos(f.aim) * 60, f.y - 30);
+					this.scene.fx.drip(f.x + Math.cos(f.aim) * 40, f.y + Math.sin(f.aim) * 40, 50);
 					if (!f.bot) WB.Sound.sfx.sputter();
 				}
 
@@ -113,19 +133,23 @@
 				shots++;
 				const back = f.reverseT > 0;
 				const a = f.aim + (back ? Math.PI : 0) + (Math.random() - 0.5) * 2 * w.spread;
-				const nx = f.x + Math.cos(f.aim) * (back ? -30 : 70);
-				const ny = f.y + Math.sin(f.aim) * (back ? -14 : 30);
+				const reach = back ? -20 : 46;
+				const nx = f.x + Math.cos(f.aim) * reach;
+				const ny = f.y + Math.sin(f.aim) * reach;
 				const speed = w.speed * (0.94 + Math.random() * 0.12);
 				const range = w.range * (0.92 + Math.random() * 0.16);
-				this.spawn({x: nx, y: ny, a, speed, range, owner: f, dmg: w.dmg, blob: !!w.blob, splashR: w.splashR, splashDmg: w.splashDmg, size: w.size, tex: shots % 3 === 0 ? `drop-${f.player.id}` : 'drop'});
+				this.spawn({x: nx, y: ny, a, speed, range, owner: f, dmg: w.dmg, blob: !!w.blob, splashR: w.splashR, splashDmg: w.splashDmg, size: w.size, tint: shots % 3 === 0 ? f.player.color : null});
 				f.tank = Math.max(0, f.tank - w.cost);
 				if (w.blob) {
 					WB.Sound.sfx.pow();
 					f.fireT = 0;
-					this.scene.tweens.add({targets: f.gun, x: f.gun.x - Math.cos(f.aim) * 10, duration: 60, yoyo: true});
+					f.recoil = 1;
 				}
 			}
-			if (shots && Math.random() < 0.5) this.mist.explode(1, f.x + Math.cos(f.aim) * 74, f.y - 36 + Math.sin(f.aim) * 30);
+			if (shots) {
+				f.recoil = Math.max(f.recoil || 0, 0.35);
+				if (Math.random() < 0.5) this.scene.fx.burst(f.x + Math.cos(f.aim) * 56, f.y + Math.sin(f.aim) * 56, 'mist', 1, 0xffffff, 54);
+			}
 			if (f.tank <= 0 && !f.warnedEmpty) {
 				f.warnedEmpty = true;
 				WB.Sound.sfx.empty();
@@ -137,7 +161,7 @@
 		}
 
 		// a drop (or blob) from anywhere: blasters, the sprinkler, the cannon
-		spawn({x, y, a, speed, range, owner = null, dmg = 1, blob = false, splashR = 0, splashDmg = 0, size = 1, tex = 'drop', z = NOZZLE_Z}) {
+		spawn({x, y, a, speed, range, owner = null, dmg = 1, blob = false, splashR = 0, splashDmg = 0, size = 1, tint = null, z = NOZZLE_Z}) {
 			const d = this.free.pop();
 			if (!d) return;
 			const t = range / speed;
@@ -154,16 +178,13 @@
 			d.splashR = splashR;
 			d.splashDmg = splashDmg;
 			d.size = size;
-			d.s.setTexture(blob ? 'blob' : tex).setVisible(true).setAlpha(1);
+			d.tint = tint;
 			this.drops.push(d);
 		}
 
 		/* ---------- every frame ---------- */
 		update(dt, fighters, teams, live) {
 			const L = this.L;
-			const k = this.k;
-			const tr = this.trail;
-			tr.clear();
 			for (let i = this.drops.length - 1; i >= 0; i--) {
 				const d = this.drops[i];
 				d.x += d.vx * dt;
@@ -182,7 +203,7 @@
 						if (f === d.owner || f.out) continue;
 						if (teams && d.owner && d.owner.team === f.team) continue;
 						const dx = d.x - f.x;
-						const dy = d.y - (f.y - 6);
+						const dy = d.y - f.y;
 						if (dx * dx + dy * dy * 1.4 < HIT_R * HIT_R) {
 							end = {kind: 'hit', f};
 							break;
@@ -195,24 +216,38 @@
 					this.land(d, end, fighters, teams, live);
 					this.drops.splice(i, 1);
 					d.on = false;
-					d.s.setVisible(false);
 					this.free.push(d);
-					continue;
 				}
-				// draw: stretched along its on-screen motion, lifted by its height
-				const sx = d.vx;
-				const sy = d.vy - d.vz;
-				const sp = Math.hypot(sx, sy);
-				if (!d.blob) {
-					const tx = d.x - d.vx * 0.045;
-					const ty = d.y - d.vy * 0.045 - (d.z - d.vz * 0.045);
-					tr.lineStyle(11 * d.size, 0x2fa5ef, 0.28).lineBetween(tx, ty, d.x, d.y - d.z);
-					tr.lineStyle(4 * d.size, 0xe9fbff, 0.75).lineBetween(tx, ty, d.x, d.y - d.z);
-				}
-				d.s.setPosition(d.x, d.y - d.z).setDepth(d.y + 30).setRotation(Math.atan2(sy, sx) + Math.PI / 2);
-				if (d.blob) d.s.setScale(k * d.size).setRotation(0);
-				else d.s.setScale(k * 0.95 * d.size, k * 1.1 * d.size * Math.min(1.7, 0.7 + sp / 900));
 			}
+			this.draw();
+		}
+
+		draw() {
+			const n = this.drops.length;
+			for (let i = 0; i < n; i++) {
+				const d = this.drops[i];
+				// stretched along its motion (in 3D: x, height, y)
+				this.dir.set(d.vx, d.vz, d.vy);
+				const sp = this.dir.length() || 1;
+				this.dir.multiplyScalar(1 / sp);
+				this.q.setFromUnitVectors(this.Y, this.dir);
+				const r = (d.blob ? 0.2 : 0.085) * d.size;
+				const stretch = d.blob ? 1.08 : Math.min(2.2, 0.9 + sp / 700);
+				this.v.set(WB.wx(d.x), d.z / U, WB.wz(d.y));
+				this.m4.compose(this.v, this.q, this.s.set(r, r * stretch, r));
+				this.mesh.setMatrixAt(i, this.m4);
+				this.mesh.setColorAt(i, d.tint ? this.c.set(d.tint).lerp(this.cw, 0.45) : this.cw);
+				// the streak sits behind the drop
+				const back = d.blob ? 0 : r * stretch * 2.2;
+				this.v.addScaledVector(this.dir, -back);
+				this.m4.compose(this.v, this.q, this.s.set(r * 0.85, d.blob ? 0.0001 : r * stretch * 3.4, r * 0.85));
+				this.trail.setMatrixAt(i, this.m4);
+			}
+			this.mesh.count = n;
+			this.trail.count = n;
+			this.mesh.instanceMatrix.needsUpdate = true;
+			this.trail.instanceMatrix.needsUpdate = true;
+			if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
 		}
 
 		land(d, end, fighters, teams, live) {
@@ -220,17 +255,17 @@
 			if (end.kind === 'hit') {
 				const f = end.f;
 				const amt = live ? d.dmg : d.dmg * 0.35;
-				f.soak(amt, d.x, d.y - d.z);
+				f.soak(amt, d.x, d.y, d.z);
 				// a little push in the water's direction
 				f.vx += d.vx * 0.012;
 				f.vy += d.vy * 0.012;
-				fx.splash(d.x, f.y - 40 - Math.random() * 30, d.blob ? 10 : 3);
+				fx.splash(d.x, d.y, d.blob ? 10 : 3, Math.max(30, Math.min(110, d.z)));
 				if (d.blob) this.burst(d, fighters, teams, live, f);
 			} else if (end.kind === 'cover') {
-				fx.splash(d.x, d.y - d.z, 3);
+				fx.splash(d.x, d.y, 3, d.z);
 				if (this.scene.state !== 'attract') WB.Sound.sfx.cover();
 				const s = end.s;
-				if (s.sprite && !this.scene.tweens.isTweening(s.sprite)) this.scene.tweens.add({targets: s.sprite, scaleX: s.sprite.scaleX * 1.06, scaleY: s.sprite.scaleY * 0.95, duration: 70, yoyo: true});
+				if (s.sprite) this.scene.wobble(s.sprite);
 				if (d.blob) this.burst(d, fighters, teams, live, null);
 			} else if (end.kind === 'floor') {
 				if (this.L.inPool(d.x, d.y)) {
@@ -250,22 +285,22 @@
 			WB.Sound.sfx.big();
 			WB.Sound.sfx.drizzle();
 			this.scene.fx.ring(d.x, d.y, 1.2);
-			this.scene.fx.burst(d.x, d.y - 10, 'big', 12);
+			this.scene.fx.burst(d.x, d.y, 'big', 12, 0xffffff, 10);
 			for (const f of fighters) {
 				if (f === hitOne || f === d.owner || f.out) continue;
 				if (teams && d.owner && d.owner.team === f.team) continue;
-				if (Math.hypot(f.x - d.x, f.y - d.y) < d.splashR) f.soak(live ? d.splashDmg : d.splashDmg * 0.35, f.x, f.y - 60);
+				if (Math.hypot(f.x - d.x, f.y - d.y) < d.splashR) f.soak(live ? d.splashDmg : d.splashDmg * 0.35, f.x, f.y, 60);
 			}
 		}
 
 		clear() {
-			this.trail.clear();
 			this.drops.forEach((d) => {
 				d.on = false;
-				d.s.setVisible(false);
 				this.free.push(d);
 			});
 			this.drops = [];
+			this.mesh.count = 0;
+			this.trail.count = 0;
 		}
 	}
 

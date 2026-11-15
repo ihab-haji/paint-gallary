@@ -1,0 +1,16 @@
+<!DOCTYPE html><html><!-- the home-screen cover (assets/bricks.webp): open at 800x600, screenshot, cwebp -q 82 --><body style="margin:0;background:#a8dcfb"><div id="stage" style="position:fixed;inset:0"></div>
+<script src="../../assets/vendor/three.min.js"></script><script src="../../assets/three-kit/kit.js"></script>
+<script>window.BB_WORDS={SAY:{ar:{},en:{}},UI:{}};</script>
+<script src="../js/sound.js"></script><script src="../js/bricks.js"></script><script src="../js/models.js"></script><script src="../js/scene.js"></script>
+<script>
+const K=Kit3D,T=THREE;const st=new K.Stage(document.getElementById('stage'),{background:'#a8dcfb',fov:30});
+st.renderer.toneMappingExposure=1.08;st.sun.intensity=2.6;st.hemi.intensity=1.05;
+new BB.Table(st);
+// a heap at the back, a finished house in front, a few loose bricks
+const pile=new BB.Pile(st,{halfW:16,halfD:5,count:120,maxH:2.4});pile.group.position.z=-7;
+const m=BB.MODELS.find(x=>x.id==='house');const g=BB.buildModel(m);g.rotation.y=-0.45;g.position.set(1.5,0,2);st.world.add(g);
+const car=BB.buildModel(BB.MODELS.find(x=>x.id==='car'),{plate:false});car.rotation.y=0.5;car.position.set(-6.5,0,4.5);st.world.add(car);
+[{k:'b',w:2,d:4,h:3,c:'yellow',x:6.8,z:6,r:.6},{k:'b',w:2,d:2,h:3,c:'magenta',x:8.3,z:3.5,r:.2},{k:'b',w:1,d:4,h:3,c:'azure',x:-1.8,z:8,r:1.2}].forEach(p=>{const b=BB.brick(p);b.position.set(p.x,0,p.z);b.rotation.y=p.r;st.world.add(b);});
+st.setShadowBox(16);
+st.fit([new T.Vector3(-9,0,-4),new T.Vector3(10,0,-4),new T.Vector3(-9,0,7),new T.Vector3(10,0,7),new T.Vector3(1,6,2)],{dir:new T.Vector3(0.15,0.8,1),margin:0,center:true});
+</script></body></html>

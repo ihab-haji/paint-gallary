@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+	<meta name="theme-color" content="#3fb2ff">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="mobile-web-app-capable" content="yes">
+	<title>قِفْ وَانْطَلِقْ · Freeze Dash</title>
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@500;700;800&family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+	<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect x=%229%22 y=%222%22 width=%2214%22 height=%2228%22 rx=%227%22 fill=%22%232e2645%22/><circle cx=%2216%22 cy=%229.5%22 r=%224.5%22 fill=%22%23ff3b55%22/><circle cx=%2216%22 cy=%2222.5%22 r=%224.5%22 fill=%22%233df07a%22/></svg>">
+	<link rel="stylesheet" href="rl.css">
+</head>
+<body class="at-start">
+	<!-- the 3D field: always running (the robot friends race by themselves behind the menus) -->
+	<div id="stage" aria-label="Freeze Dash"></div>
+	<!-- the light owns the edge of the screen: a green or red glow -->
+	<div id="edge" aria-hidden="true"></div>
+
+	<header class="topbar" id="topbar">
+		<button class="round-btn" id="homeBtn" type="button" aria-label="Home">
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5 12 4l8.5 7.5"/><path d="M6 10v9.5h4.2V14h3.6v5.5H18V10"/></svg>
+		</button>
+		<span class="spacer"></span>
+		<button class="round-btn" id="langBtn" type="button" aria-label="Language">
+			<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 2.6 3 14.4 0 17M12 3.5c-3 2.6-3 14.4 0 17"/></svg>
+		</button>
+		<button class="round-btn" id="voiceBtn" type="button" aria-label="Voice">
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18.5V16a7 7 0 1 1 9.5 6.5H12"/><circle class="f" cx="12" cy="9.5" r="1.3"/><path d="M17.8 4.5a6.5 6.5 0 0 1 0 9M20.5 2.5a10 10 0 0 1 0 13"/></svg>
+		</button>
+		<button class="round-btn" id="musicBtn" type="button" aria-label="Music">
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 17.5V6l9-2v11.5"/><circle class="f" cx="7" cy="17.5" r="2.6"/><circle class="f" cx="16" cy="15.5" r="2.6"/></svg>
+		</button>
+		<button class="round-btn" id="soundBtn" type="button" aria-label="Sound">
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg>
+		</button>
+	</header>
+
+	<!-- ============ TITLE ============ -->
+	<main class="screen active" id="start">
+		<div class="title-wrap">
+			<div class="lamp-mark" aria-hidden="true"><i class="r"></i><i class="g"></i></div>
+			<h1 class="title" data-t="title"></h1>
+			<p class="tagline" data-t="tagline"></p>
+			<button class="big-btn" id="playBtn" type="button">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>
+				<span data-t="play"></span>
+			</button>
+		</div>
+	</main>
+
+	<!-- ============ WHO PLAYS ============ -->
+	<main class="screen" id="lobby">
+		<div class="lobby-card">
+			<section id="players" aria-label="Players"></section>
+			<div class="opt">
+				<span class="opt-label" data-t="speed"></span>
+				<div class="seg" id="diffSeg" role="radiogroup">
+					<button type="button" class="seg-btn" data-diff="easy" role="radio">
+						<svg viewBox="0 0 48 48" aria-hidden="true"><circle class="o" cx="24" cy="24" r="17"/><circle class="f" cx="18" cy="21" r="2.4"/><circle class="f" cx="30" cy="21" r="2.4"/><path class="o" d="M16.5 29c4.5 4.5 10.5 4.5 15 0"/></svg>
+						<span data-t="easy"></span>
+					</button>
+					<button type="button" class="seg-btn" data-diff="tricky" role="radio">
+						<svg viewBox="0 0 48 48" aria-hidden="true"><path class="f" d="M27 4 12 27h10l-3 17 17-25H25z"/></svg>
+						<span data-t="tricky"></span>
+					</button>
+				</div>
+			</div>
+			<div class="row">
+				<button class="pill-btn" id="backBtn" type="button">
+					<svg class="back-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+				</button>
+				<button class="big-btn" id="goBtn" type="button">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>
+					<span data-t="go"></span>
+				</button>
+			</div>
+		</div>
+	</main>
+
+	<!-- ============ IN THE RACE ============ -->
+	<div class="hud" id="hud">
+		<div class="hud-top">
+			<button class="round-btn small" id="pauseBtn" type="button" aria-label="Pause">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="6" y="5" width="4.5" height="14" rx="1.6"/><rect class="f" x="13.5" y="5" width="4.5" height="14" rx="1.6"/></svg>
+			</button>
+			<div class="light" id="light" role="status" aria-live="polite">
+				<span class="light-ic" id="lightIc" aria-hidden="true"></span>
+				<b id="lightWord"></b>
+			</div>
+			<div class="round-dots" id="roundDots" aria-hidden="true"></div>
+			<div class="left-pill" id="leftPill" role="status"><span id="leftIc" aria-hidden="true"></span><b id="leftN"></b></div>
+		</div>
+		<!-- how far everyone has got: start on one side, Tilly's finish flag on the other -->
+		<div class="rail" id="rail" aria-hidden="true">
+			<i class="rail-line"></i>
+			<span class="rail-flag"></span>
+		</div>
+		<div class="pads" id="pads"></div>
+		<button class="pill-btn start-now hidden" id="startNowBtn" type="button"><span data-t="startNow"></span></button>
+		<div class="round-card" id="roundCard" aria-hidden="true"><small id="roundNo"></small><b id="roundName"></b></div>
+	</div>
+
+	<!-- ============ PAUSE ============ -->
+	<div class="overlay hidden" id="pauseOverlay" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+		<div class="card pause-card">
+			<h2 id="pauseTitle" data-t="pause"></h2>
+			<button class="big-btn" id="resumeBtn" type="button">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>
+				<span data-t="resume"></span>
+			</button>
+			<label class="vol">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg>
+				<span class="sr" data-t="volume"></span>
+				<input type="range" id="volume" min="0" max="100" step="5">
+			</label>
+			<div class="row">
+				<button class="pill-btn" id="restartBtn" type="button">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 4.5V9h-4.5"/></svg>
+					<span data-t="restart"></span>
+				</button>
+				<button class="pill-btn" id="menuBtn" type="button">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5 12 4l8.5 7.5"/><path d="M6 10v9.5h4.2V14h3.6v5.5H18V10"/></svg>
+					<span data-t="home"></span>
+				</button>
+			</div>
+		</div>
+	</div>
+
+	<!-- ============ ROUND RESULTS / CHAMPION (the podium itself is in the 3D field) ============ -->
+	<div class="overlay result hidden" id="resultOverlay" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+		<div class="card result-card">
+			<h2 id="resultTitle"></h2>
+			<ol class="ranks" id="ranks"></ol>
+			<div class="row">
+				<button class="big-btn next-btn" id="againBtn" type="button">
+					<span class="next-ring" id="nextRing" aria-hidden="true"></span>
+					<span id="nextIn"></span>
+				</button>
+				<button class="pill-btn" id="resultMenuBtn" type="button">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5 12 4l8.5 7.5"/><path d="M6 10v9.5h4.2V14h3.6v5.5H18V10"/></svg>
+					<span data-t="home"></span>
+				</button>
+			</div>
+		</div>
+	</div>
+
+	<script src="../assets/vendor/three.min.js"></script>
+	<script src="../assets/three-kit/kit.js"></script>
+	<script src="../assets/players/heroes.js"></script>
+	<script src="../assets/players/players.js"></script>
+	<script src="words.js"></script>
+	<script src="audio/ar/index.js"></script>
+	<script src="audio/en/index.js"></script>
+	<script src="js/sound.js"></script>
+	<script src="js/referee.js"></script>
+	<script src="js/bots.js"></script>
+	<script src="js/runner.js"></script>
+	<script src="js/tilly.js"></script>
+	<script src="js/arena.js"></script>
+	<script src="js/hud.js"></script>
+	<script src="js/race.js"></script>
+	<script src="js/main.js"></script>
+</body>
+</html>

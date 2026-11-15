@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+	<meta name="theme-color" content="#2a1f4f">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="mobile-web-app-capable" content="yes">
+	<title>نِزَالُ الْأَبْطَالِ · Hero Brawl</title>
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@500;700;800&family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+	<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><circle cx=%2216%22 cy=%2216%22 r=%2215%22 fill=%22%235bb53d%22/><path d=%22M9 13h14v8a4 4 0 0 1-4 4h-6a4 4 0 0 1-4-4z%22 fill=%22%23fff%22 stroke=%22%2324124d%22 stroke-width=%222%22/></svg>">
+	<link rel="stylesheet" href="hb.css">
+</head>
+<body class="at-start">
+	<!-- the 3D arena: always running (the fighters warm up behind the menus) -->
+	<div id="stage" aria-label="Hero Brawl"></div>
+	<div id="flash" aria-hidden="true"></div>
+
+	<header class="topbar" id="topbar">
+		<button class="round-btn" id="homeBtn" type="button" aria-label="Home">
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5 12 4l8.5 7.5"/><path d="M6 10v9.5h4.2V14h3.6v5.5H18V10"/></svg>
+		</button>
+		<span class="spacer"></span>
+		<button class="round-btn" id="langBtn" type="button" aria-label="Language">
+			<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 2.6 3 14.4 0 17M12 3.5c-3 2.6-3 14.4 0 17"/></svg>
+		</button>
+		<button class="round-btn" id="musicBtn" type="button" aria-label="Music">
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 17.5V6l9-2v11.5"/><circle class="f" cx="7" cy="17.5" r="2.6"/><circle class="f" cx="16" cy="15.5" r="2.6"/></svg>
+		</button>
+		<button class="round-btn" id="soundBtn" type="button" aria-label="Sound">
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg>
+		</button>
+	</header>
+
+	<!-- ============ TITLE ============ -->
+	<main class="screen active" id="start">
+		<div class="title-wrap">
+			<h1 class="title" data-t="title"></h1>
+			<p class="tagline" data-t="tagline"></p>
+			<button class="big-btn" id="playBtn" type="button">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>
+				<span data-t="play"></span>
+			</button>
+		</div>
+	</main>
+
+	<!-- ============ CHOOSE YOUR HERO ============ -->
+	<main class="screen" id="select">
+		<h2 class="screen-title" data-t="choose"></h2>
+		<div class="heroes" id="heroes" role="radiogroup"></div>
+		<div class="select-bar">
+			<button class="pill-btn" id="backBtn" type="button" aria-label="Back">
+				<svg class="back-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>
+			</button>
+			<div class="seg" id="levelSeg" role="radiogroup">
+				<button type="button" class="seg-btn" data-level="easy" role="radio">
+					<svg viewBox="0 0 48 48" aria-hidden="true"><circle class="o" cx="24" cy="24" r="17"/><circle class="f" cx="18" cy="21" r="2.4"/><circle class="f" cx="30" cy="21" r="2.4"/><path class="o" d="M16.5 29c4.5 4.5 10.5 4.5 15 0"/></svg>
+					<span data-t="easy"></span>
+				</button>
+				<button type="button" class="seg-btn" data-level="strong" role="radio">
+					<svg viewBox="0 0 48 48" aria-hidden="true"><path class="f" d="M13 22a4 4 0 0 1 4-4h3v-3a3 3 0 0 1 6 0v3h2v-2a3 3 0 0 1 6 0v2a3 3 0 0 1 3 3v9c0 6-4 10-11 10h-2c-6 0-11-4-11-10z"/><path class="o" d="M20 18v6M28 17v7" style="stroke:#fff"/></svg>
+					<span data-t="strong"></span>
+				</button>
+			</div>
+			<button class="big-btn" id="goBtn" type="button">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>
+				<span data-t="go"></span>
+			</button>
+		</div>
+	</main>
+
+	<!-- ============ VERSUS ============ -->
+	<div class="versus hidden" id="versus" aria-hidden="true">
+		<div class="vs-side vs-hero" id="vsHero"><img src="img/little.jpg" alt="" id="vsHeroImg"><b id="vsHeroName"></b></div>
+		<div class="vs-side vs-giant"><img src="img/hulk.webp" alt="" id="vsGiantImg"><b id="vsGiantName"></b></div>
+		<div class="vs-mark">VS</div>
+	</div>
+
+	<!-- ============ IN THE FIGHT ============ -->
+	<div class="hud" id="hud" dir="ltr">
+		<div class="bars">
+			<div class="fighter-bar hero" id="heroBar">
+				<img class="face" id="heroFace" src="img/little.jpg" alt="">
+				<div class="bar-col">
+					<b class="who" id="heroName"></b>
+					<div class="hp"><i class="chip"></i><i class="fill"></i></div>
+					<div class="meter" id="meter" aria-hidden="true">
+						<svg viewBox="0 0 24 24"><path d="M12 2.8l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.6l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg>
+						<span class="meter-track"><i></i></span>
+					</div>
+				</div>
+				<div class="pips" id="heroPips"><i></i><i></i></div>
+			</div>
+			<button class="round-btn small" id="pauseBtn" type="button" aria-label="Pause">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="6" y="5" width="4.5" height="14" rx="1.6"/><rect class="f" x="13.5" y="5" width="4.5" height="14" rx="1.6"/></svg>
+			</button>
+			<div class="fighter-bar giant" id="giantBar">
+				<div class="pips" id="giantPips"><i></i><i></i></div>
+				<div class="bar-col">
+					<b class="who" id="giantName"></b>
+					<div class="hp"><i class="chip"></i><i class="fill"></i></div>
+				</div>
+				<img class="face" id="giantFace" src="img/hulk.webp" alt="">
+			</div>
+		</div>
+
+		<!-- a picture hint over the hero's head when the giant winds up -->
+		<div class="bubble hidden" id="bubble" aria-hidden="true"></div>
+
+		<div class="pad move-pad">
+			<button class="ctl ctl-move" id="leftBtn" type="button" aria-label="Left" data-hold="left">
+				<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M29 10 15 24l14 14"/></svg>
+			</button>
+			<button class="ctl ctl-move" id="rightBtn" type="button" aria-label="Right" data-hold="right">
+				<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M19 10l14 14-14 14"/></svg>
+			</button>
+		</div>
+		<div class="pad act-pad">
+			<button class="ctl ctl-super" id="superBtn" type="button" aria-label="Super" data-act="super">
+				<svg viewBox="0 0 48 48" aria-hidden="true"><path class="f" d="M24 5.5l5.6 11.4 12.6 1.8-9.1 8.9 2.1 12.5L24 34.2l-11.2 5.9 2.1-12.5-9.1-8.9 12.6-1.8z"/></svg>
+			</button>
+			<button class="ctl ctl-jump" id="jumpBtn" type="button" aria-label="Jump" data-act="jump">
+				<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 38V12M12 23l12-12 12 12"/></svg>
+			</button>
+			<button class="ctl ctl-kick" id="kickBtn" type="button" aria-label="Kick" data-act="kick">
+				<!-- a sneaker -->
+				<svg viewBox="0 0 48 48" aria-hidden="true"><path class="f" d="M7 31c0-3 1.5-5 4-5.5l6-1.2 3.5-9.8a2 2 0 0 1 2.4-1.3l4.6 1.3a2 2 0 0 1 1.4 2.3l-.7 3.4c4 .6 8 2.6 10.5 5.5 1.5 1.7 2.3 3.6 2.3 5.4V33a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2z"/><path d="M7.5 30.5h33" style="stroke:#fff;stroke-width:2.4"/></svg>
+			</button>
+			<button class="ctl ctl-punch" id="punchBtn" type="button" aria-label="Punch" data-act="punch">
+				<!-- a fist -->
+				<svg viewBox="0 0 48 48" aria-hidden="true"><path class="f" d="M11 21a5 5 0 0 1 5-5h1.5v-1a4 4 0 0 1 7.6-1.7A4 4 0 0 1 31.5 14a4 4 0 0 1 6.5 3.2V29c0 7-5 11-12 11h-3c-7 0-12-4.5-12-11z"/><path d="M17.5 16v7M24.5 14.5v8M31.5 15v8M11.5 25.5c2.5-1.5 7-1.5 10 .5" style="stroke:#fff;stroke-width:2.4"/></svg>
+			</button>
+		</div>
+
+		<div class="banner" id="banner" aria-live="assertive"></div>
+	</div>
+
+	<!-- ============ PAUSE ============ -->
+	<div class="overlay hidden" id="pauseOverlay" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+		<div class="card pause-card">
+			<h2 id="pauseTitle" data-t="pause"></h2>
+			<button class="big-btn" id="resumeBtn" type="button">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>
+				<span data-t="resume"></span>
+			</button>
+			<label class="vol">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg>
+				<span class="sr" data-t="volume"></span>
+				<input type="range" id="volume" min="0" max="100" step="5">
+			</label>
+			<div class="row">
+				<button class="pill-btn" id="restartBtn" type="button">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 4.5V9h-4.5"/></svg>
+					<span data-t="restart"></span>
+				</button>
+				<button class="pill-btn" id="menuBtn" type="button">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5 12 4l8.5 7.5"/><path d="M6 10v9.5h4.2V14h3.6v5.5H18V10"/></svg>
+					<span data-t="home"></span>
+				</button>
+			</div>
+		</div>
+	</div>
+
+	<!-- ============ RESULT (the winner celebrates in the 3D arena behind) ============ -->
+	<div class="overlay result hidden" id="resultOverlay" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+		<div class="card result-card">
+			<img class="result-face" id="resultFace" src="img/little.jpg" alt="">
+			<h2 id="resultTitle"></h2>
+			<div class="result-pips" id="resultPips"></div>
+			<button class="big-btn" id="againBtn" type="button">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 4.5V9h-4.5"/></svg>
+				<span data-t="again"></span>
+			</button>
+			<div class="row">
+				<button class="pill-btn" id="changeBtn" type="button">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6"/><path d="M16 7.5h5M18.5 5v5"/></svg>
+					<span data-t="change"></span>
+				</button>
+				<button class="pill-btn" id="resultMenuBtn" type="button">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5 12 4l8.5 7.5"/><path d="M6 10v9.5h4.2V14h3.6v5.5H18V10"/></svg>
+					<span data-t="home"></span>
+				</button>
+			</div>
+		</div>
+	</div>
+
+	<script src="../assets/vendor/three.min.js"></script>
+	<script src="../assets/three-kit/kit.js"></script>
+	<script src="words.js"></script>
+	<script src="audio/ar/index.js"></script>
+	<script src="audio/en/index.js"></script>
+	<script src="js/sound.js"></script>
+	<script src="js/forge.js"></script>
+	<script src="js/kids.js"></script>
+	<script src="js/giant.js"></script>
+	<script src="js/poses.js"></script>
+	<script src="js/arena.js"></script>
+	<script src="js/fx.js"></script>
+	<script src="js/fight.js"></script>
+	<script src="js/hud.js"></script>
+	<script src="js/main.js"></script>
+</body>
+</html>

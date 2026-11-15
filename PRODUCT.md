@@ -22,7 +22,7 @@ A family's own app. It uses the family's own photos and its own Hero Squad (six 
 
 ## Capabilities and Constraints
 - Plain HTML, CSS and JavaScript. No build step, no framework, no server, no npm at runtime.
-- Shared libraries in `assets/vendor/`: GSAP, confetti, and Phaser 3.90.0 (for 2D action games). Block Math has its own copy of Three.js.
+- Shared libraries in `assets/vendor/`: GSAP, confetti, Phaser 3.90.0 (for 2D action games) and Three.js r187 (for 3D games: Balloon Panic and Water Blaster Arena), with the shared 3D kit in `assets/three-kit/kit.js`. Block Math has its own older copy of Three.js.
 - Shared party players (`assets/players/players.js`): "Who's playing?" picker, scoreboard and results, used by every multiplayer game.
 - Every game is in Arabic (the default, right-to-left) and English. Spoken lines are recorded with edge-tts using `tools/make_voice.py` in each game (Arabic: ar-SA Zariyah, slowed down; English: en-US Ana). The browser's own speech is the fallback.
 - Local multiplayer only, on one device. Multi-touch has to be reliable when 4 hands touch at once.

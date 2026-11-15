@@ -23,6 +23,69 @@
         ],
         "createdAt": "2026-11-08T17:25:06.265Z",
         "reason": "Claude: false positive - the h1 is filled by JS and sits beside the home button in the top bar, not under an icon tile"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "red-light/rl.css"
+        ],
+        "createdAt": "2026-11-13T20:27:16.616Z",
+        "reason": "Claude triage: flagged rule is a 4px bottom lip (inset 0 -4px 0) on the round light icon, not a side accent border"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "red-light/index.html"
+        ],
+        "createdAt": "2026-11-13T20:27:16.652Z",
+        "reason": "Claude triage: same light-icon bottom lip via rl.css; no side-tab element in the page"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "red-light/index.html"
+        ],
+        "createdAt": "2026-11-13T20:27:16.686Z",
+        "reason": "Claude triage: green/red glow frame is the literal traffic-light game state and held-button feedback for pre-readers"
+      },
+      {
+        "rule": "gpt-thin-border-wide-shadow",
+        "value": "*",
+        "files": [
+          "hero-brawl/hb.css"
+        ],
+        "createdAt": "2026-11-13T20:38:47.976Z",
+        "reason": "incumbent app world: frosted glass round/pill buttons identical to red-light/rl.css"
+      },
+      {
+        "rule": "hard-offset-shadow",
+        "value": "*",
+        "files": [
+          "hero-brawl/hb.css"
+        ],
+        "createdAt": "2026-11-13T20:38:54.709Z",
+        "reason": "incumbent app world: the chunky ink-edged sunny button shared with red-light/rl.css"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "hero-brawl/hb.css"
+        ],
+        "createdAt": "2026-11-13T20:38:54.741Z",
+        "reason": "false positive: rotated square forming the hint bubble's tail"
+      },
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "hero-brawl/hb.css"
+        ],
+        "createdAt": "2026-11-13T20:38:54.771Z",
+        "reason": "false positive: rotated square forming the hint bubble's tail"
       }
     ]
   }

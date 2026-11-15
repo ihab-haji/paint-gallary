@@ -1,17 +1,18 @@
-/* Balloon Panic: all the artwork, drawn in code (no picture files).
-   Everything is painted once onto small canvases at the screen's sharpness (BP.Z) and handed to Phaser as textures.
-   The buddies are cut-out puppets: every part (ear, head, eye, arm...) is its own texture, so the rig in
-   players.js can move them freely.
-     BP.Art.build(scene, L)            make every texture (again only when the screen's sharpness changed)
-     BP.Art.add(scene, key, x, y)      an image with the part's own pivot, at game-unit size
-     BP.Art.sc(img, sx, sy)            scale an image made by add()
-     BP.Art.portrait(species, color)   a still picture of a buddy (a data URL) for the results card
-     BP.Art.SPECIES                    the cast */
+/* Balloon Panic: all the 3D artwork, built in code from rounded toy shapes (no model files).
+     BP.Art.buddy(sp)                 a rigged buddy (parts the animation in players.js moves)
+     BP.Art.balloon(variant) / bomb() the thing being passed
+     BP.Art.world(theme, L)           the party place: meadow, forest, beach or rainbow park
+     BP.Art.podium(color) .prankButton(color) .shieldBubble() .wear.*  props
+     BP.Art.portrait(sp, color)       a still 3D picture of a buddy cheering (a data URL) for the awards card
+   Everything is soft, glossy vinyl with a marker-ink edge: the app's drawn look, made solid. */
 (function () {
 	'use strict';
 	const BP = (window.BP = window.BP || {});
-	const INK = '#24124d';
+	const K = window.Kit3D;
+	const T = window.THREE;
 	const TAU = Math.PI * 2;
+	const INK = '#24124d';
+	const INK_W = 0.013;
 
 	/* ---------- colour helpers ---------- */
 	const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -25,38 +26,52 @@
 	const darken = (c, t) => mix(c, '#1a0b3d', t);
 	const num = (hex) => parseInt(hex.slice(1), 16);
 
-	// a soft "lit from the top left" fill for a round form
-	function lit(c, col, x, y, r) {
-		const g = c.createRadialGradient(x - r * 0.35, y - r * 0.42, r * 0.08, x, y, r * 1.15);
-		g.addColorStop(0, lighten(col, 0.38));
-		g.addColorStop(0.55, col);
-		g.addColorStop(1, darken(col, 0.2));
+	/* ---------- the cast ---------- */
+	// head: ellipsoid radii; eye: [angle from the middle, height angle]; mouth: how far down the face (0..1)
+	const SPECIES = {
+		bunny: {main: '#ff8fc0', dark: '#e2559b', light: '#fff1f7', ear: 'long', head: [0.4, 0.36, 0.35], eye: [0.36, 0.06], pitch: 1.25, tail: 'puff'},
+		bear: {main: '#cf8f4f', dark: '#9a5f2a', light: '#f8dfb8', ear: 'round', head: [0.41, 0.36, 0.35], eye: [0.37, 0.08], pitch: 0.8, nose: '#4a2a12', tail: 'stub'},
+		frog: {main: '#62d65c', dark: '#2f9e3f', light: '#e6ffc2', ear: 'none', head: [0.46, 0.31, 0.36], eye: [0.42, 0.62], pitch: 0.95, wide: 1.3},
+		fox: {main: '#ff8a3d', dark: '#d65c16', light: '#fff3e0', ear: 'point', head: [0.42, 0.35, 0.35], eye: [0.36, 0.08], pitch: 1.1, tail: 'fox'},
+		panda: {main: '#fbf9ff', dark: '#3d3557', light: '#ffffff', ear: 'round', head: [0.41, 0.36, 0.35], eye: [0.37, 0.07], limb: '#3d3557', pitch: 0.9, tail: 'stub'},
+		chick: {main: '#ffd84a', dark: '#f0a31a', light: '#fff5bd', ear: 'tuft', head: [0.39, 0.37, 0.36], eye: [0.34, 0.1], beak: true, foot: '#ff9a2e', pitch: 1.4}
+	};
+	const CAST = Object.keys(SPECIES);
 
-		return g;
-	}
+	const BALLOONS = [
+		{col: '#ffc928', pat: 'dots'},
+		{col: '#7be04b', pat: 'stripes'},
+		{col: '#2fe0c0', pat: 'stars'},
+		{col: '#ff5fd2', pat: 'zig'}
+	];
 
-	const ell = (c, x, y, rx, ry, rot = 0) => {
+	/* ---------- little canvas helpers (for face textures and decals) ---------- */
+	function ell(c, x, y, rx, ry, rot = 0) {
 		c.beginPath();
 		c.ellipse(x, y, rx, ry, rot, 0, TAU);
-	};
-	const ink = (c, w = 5) => {
+	}
+
+	function ink(c, w = 5) {
 		c.lineWidth = w;
 		c.strokeStyle = INK;
+		c.lineJoin = 'round';
+		c.lineCap = 'round';
 		c.stroke();
-	};
-	// fill a shape, paint things inside it (clipped), then ink its outline
+	}
+
 	function form(c, trace, fill, inside, w = 5) {
 		trace();
 		c.fillStyle = fill;
 		c.fill();
 		if (inside) {
 			c.save();
+			trace();
 			c.clip();
 			inside();
 			c.restore();
-			trace();
 		}
-		if (w) ink(c, w);
+		trace();
+		ink(c, w);
 	}
 
 	function rrect(c, x, y, w, h, r) {
@@ -64,32 +79,835 @@
 		c.roundRect(x, y, w, h, r);
 	}
 
-	// one silhouette made of several shapes: outline them all first, then fill them all, so the ink runs only round the outside
-	function union(c, shapes, fill, w = 5) {
-		c.lineWidth = w * 2;
-		c.strokeStyle = INK;
-		shapes.forEach((s) => {
-			s();
-			c.stroke();
-		});
-		c.fillStyle = fill;
-		shapes.forEach((s) => {
-			s();
+	/* ---------- mouths: drawn once, shared by everybody (and the silly bomb) ---------- */
+	const MOUTHS = {
+		smile(c) {
+			c.beginPath();
+			c.moveTo(-19, -3);
+			c.quadraticCurveTo(0, 19, 19, -3);
+			ink(c, 5.5);
+		},
+		open(c) {
+			form(c, () => {
+				c.beginPath();
+				c.moveTo(-25, -8);
+				c.lineTo(25, -8);
+				c.quadraticCurveTo(25, 30, 0, 30);
+				c.quadraticCurveTo(-25, 30, -25, -8);
+				c.closePath();
+			}, '#7a1b3f', () => {
+				ell(c, 0, 26, 15, 11);
+				c.fillStyle = '#ff7a9c';
+				c.fill();
+				c.fillStyle = '#fff';
+				c.fillRect(-18, -8, 36, 8);
+			}, 4.5);
+		},
+		o(c) {
+			ell(c, 0, 4, 12, 16);
+			c.fillStyle = '#7a1b3f';
 			c.fill();
-		});
-	}
-
-	function star(c, x, y, R, r, n = 5, rot = -Math.PI / 2) {
-		c.beginPath();
-		for (let i = 0; i < n * 2; i++) {
-			const a = rot + (i * Math.PI) / n;
-			const d = i % 2 ? r : R;
-			c[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * d, y + Math.sin(a) * d);
+			ink(c, 4.5);
+		},
+		panic(c) {
+			c.beginPath();
+			c.moveTo(-28, -8);
+			c.quadraticCurveTo(-14, -15, 0, -8);
+			c.quadraticCurveTo(14, -1, 28, -8);
+			c.lineTo(28, 10);
+			c.quadraticCurveTo(14, 18, 0, 11);
+			c.quadraticCurveTo(-14, 4, -28, 11);
+			c.closePath();
+			c.fillStyle = '#fff';
+			c.fill();
+			ink(c, 4.5);
+			c.save();
+			c.clip();
+			c.lineWidth = 2.6;
+			c.strokeStyle = INK;
+			c.beginPath();
+			for (let x = -19; x <= 19; x += 9.5) {
+				c.moveTo(x, -16);
+				c.lineTo(x, 20);
+			}
+			c.stroke();
+			c.restore();
+		},
+		tongue(c) {
+			rrect(c, -10, 0, 20, 30, 10);
+			c.fillStyle = '#ff6f91';
+			c.fill();
+			ink(c, 4.5);
+			c.beginPath();
+			c.moveTo(0, 8);
+			c.lineTo(0, 22);
+			c.lineWidth = 2.6;
+			c.strokeStyle = '#d94a70';
+			c.stroke();
+			c.beginPath();
+			c.moveTo(-20, -4);
+			c.quadraticCurveTo(0, 12, 20, -4);
+			ink(c, 5.5);
+		},
+		wail(c) {
+			form(c, () => {
+				c.beginPath();
+				c.moveTo(-18, -12);
+				c.quadraticCurveTo(0, -20, 18, -12);
+				c.quadraticCurveTo(30, 36, 0, 36);
+				c.quadraticCurveTo(-30, 36, -18, -12);
+				c.closePath();
+			}, '#7a1b3f', () => {
+				ell(c, 0, 34, 16, 12);
+				c.fillStyle = '#ff7a9c';
+				c.fill();
+			}, 4.5);
+		},
+		grin(c) {
+			c.beginPath();
+			c.moveTo(-25, -7);
+			c.quadraticCurveTo(0, 1, 25, -7);
+			c.quadraticCurveTo(18, 22, 0, 22);
+			c.quadraticCurveTo(-18, 22, -25, -7);
+			c.closePath();
+			c.fillStyle = '#fff';
+			c.fill();
+			ink(c, 4.5);
+			c.beginPath();
+			c.moveTo(-20, 7);
+			c.quadraticCurveTo(0, 13, 20, 7);
+			c.lineWidth = 2.4;
+			c.stroke();
 		}
-		c.closePath();
+	};
+
+	// the mouth patch covers this much of the front of the head (radians): wide and a little below the middle
+	const MP = {phi: 1.3, th0: -0.04, th: 0.8, w: 320, h: 200};
+	const mouthTex = {};
+
+	function mouthTexture(kind, wide = 1, big = 1) {
+		const key = `${kind}|${wide}|${big}`;
+		if (!mouthTex[key]) {
+			mouthTex[key] = K.canvasTex(MP.w, MP.h, (c) => {
+				c.translate(MP.w / 2, MP.h * 0.42);
+				c.scale(1.5 * wide * big, 1.5 * big);
+				MOUTHS[kind](c);
+			});
+		}
+
+		return mouthTex[key];
 	}
 
-	// a small repeatable random, so the background looks the same every time
+	// a patch of sphere (in the head's unit-sphere space) whose texture spans its front
+	function patch(r, phi, th0, th, seg = 24) {
+		return new T.SphereGeometry(r, seg, Math.round(seg * 0.6), Math.PI / 2 - phi / 2, phi, Math.PI / 2 + th0, th);
+	}
+
+	// the muzzle, cheeks and blush: one static texture per species, under the mouth
+	const MZ = {phi: 1.9, th0: -0.36, th: 1.2, w: 384, h: 256};
+	const muzzleTex = {};
+
+	function muzzleTexture(name) {
+		if (muzzleTex[name]) return muzzleTex[name];
+		const sp = SPECIES[name];
+		// canvas x/y from angles (radians from the face's middle)
+		const X = (a) => MZ.w / 2 + (a / MZ.phi) * MZ.w;
+		const Y = (a) => ((a - MZ.th0) / MZ.th) * MZ.h;
+		const blush = (a, b, col) => {
+			[-1, 1].forEach((s) => {
+				const g = (c) => {
+					const gr = c.createRadialGradient(X(s * a), Y(b), 2, X(s * a), Y(b), 26);
+					gr.addColorStop(0, col);
+					gr.addColorStop(1, 'rgba(255,120,150,0)');
+
+					return gr;
+				};
+				muzzleTex[name]._c.fillStyle = g(muzzleTex[name]._c);
+				ell(muzzleTex[name]._c, X(s * a), Y(b), 30, 18);
+				muzzleTex[name]._c.fill();
+			});
+		};
+		const tex = K.canvasTex(MZ.w, MZ.h, (c) => {
+			muzzleTex[name] = {_c: c};
+			if (name === 'bunny' || name === 'bear') {
+				ell(c, X(0), Y(0.36), name === 'bear' ? 70 : 62, name === 'bear' ? 52 : 46);
+				c.fillStyle = sp.light;
+				c.fill();
+			} else if (name === 'fox') {
+				c.fillStyle = sp.light;
+				ell(c, X(-0.34), Y(0.5), 74, 56, 0.4);
+				c.fill();
+				ell(c, X(0.34), Y(0.5), 74, 56, -0.4);
+				c.fill();
+			} else if (name === 'frog') {
+				ell(c, X(0), Y(0.72), 150, 80);
+				c.fillStyle = sp.light;
+				c.fill();
+			}
+			blush(0.5, 0.3, name === 'chick' ? 'rgba(255,120,60,.55)' : 'rgba(255,90,130,.5)');
+		});
+		tex.colorSpace = T.SRGBColorSpace;
+		muzzleTex[name] = tex;
+
+		return tex;
+	}
+
+	/* ---------- materials ---------- */
+	const toy = (c, o) => K.mat.toy(c, o);
+	const matte = (c, o) => K.mat.matte(c, o);
+	const SKIN = {rough: 0.55, coat: 0.25, sheen: 0.6};
+
+	// a point on the head's surface at these angles (az: left/right from the middle, el: up/down), and its outward normal
+	function onHead(R, az, el, lift = 0) {
+		const d = new T.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+		const p = new T.Vector3(R[0] * d.x, R[1] * d.y, R[2] * d.z);
+		const n = new T.Vector3(d.x / R[0], d.y / R[1], d.z / R[2]).normalize();
+		p.addScaledVector(n, lift);
+
+		return {p, n};
+	}
+
+	// point an object's +z along a normal
+	function face(obj, n) {
+		obj.lookAt(obj.position.clone().add(n));
+	}
+
+	/* ---------- a buddy: the rig players.js animates ---------- */
+	const RIG = {head: 0.86, shoulder: [0.27, 0.5, 0.03], neck: 0.6};
+
+	function buddy(name) {
+		const sp = SPECIES[name];
+		const S = K.sphere(32);
+		const root = new T.Group();
+		const g = new T.Group(); // squash, stretch, lean (pivot at the feet)
+		root.add(g);
+		const skin = toy(sp.main, SKIN);
+		const limb = toy(sp.limb || sp.main, SKIN);
+		const R = sp.head;
+		const rig = {root, g, sp, name, eyes: [], brows: [], ears: [], arms: []};
+
+		// body and belly
+		rig.body = K.mesh(S, skin, {pos: [0, 0.34, 0], scale: [0.33, 0.31, 0.29], ink: INK_W});
+		const S16 = K.sphere(16);
+		const belly = K.mesh(S16, toy(sp.light, SKIN), {pos: [0, 0.3, 0.17], scale: [0.21, 0.2, 0.14], cast: false});
+		g.add(rig.body, belly);
+		// feet
+		const foot = toy(sp.foot || sp.limb || sp.dark, SKIN);
+		rig.feet = [-1, 1].map((s) => {
+			const f = K.mesh(S16, foot, {pos: [s * 0.15, 0.055, 0.07], scale: [0.11, 0.07, 0.15], ink: INK_W});
+			g.add(f);
+
+			return f;
+		});
+		// tails
+		if (sp.tail === 'fox') {
+			const tail = (rig.tail = new T.Group());
+			tail.position.set(0.05, 0.22, -0.24);
+			const t1 = K.mesh(K.capsule(0.1, 0.26, 12), skin, {pos: [0.06, 0.14, -0.08], rot: [-0.9, 0, -0.35], ink: INK_W});
+			const tip = K.mesh(S, toy(sp.light, SKIN), {pos: [0.12, 0.3, -0.2], scale: 0.11});
+			tail.add(t1, tip);
+			g.add(tail);
+		} else if (sp.tail) {
+			rig.tail = K.mesh(S, sp.tail === 'puff' ? toy('#ffffff', SKIN) : skin, {pos: [0, 0.22, -0.28], scale: sp.tail === 'puff' ? 0.1 : 0.08, ink: INK_W});
+			g.add(rig.tail);
+		}
+
+		// the scarf in the player's colour (set later)
+		rig.scarfMat = new T.MeshPhysicalMaterial({color: '#ffffff', roughness: 0.7, sheen: 1, sheenRoughness: 0.5, sheenColor: new T.Color('#ffffff')});
+		rig.scarf = new T.Group();
+		const band = K.mesh(K.torus(0.275, 0.068, 36), rig.scarfMat, {rot: [Math.PI / 2, 0, 0], scale: [1, 0.9, 1], ink: INK_W * 0.8});
+		const knot = K.mesh(K.cone(0.11, 0.22, 3), rig.scarfMat, {pos: [0.1, -0.1, 0.24], rot: [0.45, 0.4, Math.PI + 0.25], ink: INK_W * 0.8});
+		rig.scarf.add(band, knot);
+		rig.scarf.position.y = RIG.neck;
+		rig.scarf.visible = false;
+		g.add(rig.scarf);
+
+		// the head: everything on it moves with it
+		const H = (rig.H = new T.Group());
+		H.position.y = RIG.head;
+		g.add(H);
+		rig.head = K.mesh(S, skin, {scale: R, ink: INK_W});
+		H.add(rig.head);
+		// muzzle + cheeks, then the mouth (patches wrapped on the head)
+		const mz = new T.Mesh(patch(1.004, MZ.phi, MZ.th0, MZ.th), new T.MeshStandardMaterial({map: muzzleTexture(name), transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -1}));
+		mz.renderOrder = 1;
+		rig.head.add(mz);
+		rig.mouthMat = new T.MeshStandardMaterial({map: mouthTexture('smile', sp.wide || 1), transparent: true, depthWrite: false, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2});
+		rig.mouth = new T.Mesh(patch(1.008, MP.phi, MP.th0, MP.th), rig.mouthMat);
+		rig.mouth.renderOrder = 2;
+		rig.mouth.visible = !sp.beak;
+		rig.head.add(rig.mouth);
+		rig.mouthKind = 'smile';
+
+		// nose
+		if (!sp.beak && name !== 'frog') {
+			const n = onHead(R, 0, -0.06, 0.005);
+			const nose = K.mesh(S16, toy(sp.nose || (name === 'bunny' ? sp.dark : INK), {rough: 0.25, coat: 1}), {scale: [0.045, 0.033, 0.03], cast: false});
+			nose.position.copy(n.p);
+			face(nose, n.n);
+			H.add(nose);
+		} else if (name === 'frog') {
+			[-1, 1].forEach((s) => {
+				const n = onHead(R, s * 0.09, 0.02, 0);
+				const d = K.mesh(S, toy(sp.dark), {scale: 0.012, cast: false});
+				d.position.copy(n.p);
+				H.add(d);
+			});
+		}
+		// the chick's beak: two halves that open
+		if (sp.beak) {
+			const n = onHead(R, 0, -0.12, -0.02);
+			const beak = (rig.beak = new T.Group());
+			beak.position.copy(n.p);
+			face(beak, n.n);
+			const bm = toy('#ff9a2e', {rough: 0.3, coat: 0.8});
+			rig.beakTop = K.mesh(K.cone(0.075, 0.13, 20), bm, {pos: [0, 0.012, 0.05], rot: [Math.PI / 2 - 0.12, 0, 0], scale: [1, 1, 0.55], ink: INK_W * 0.8});
+			rig.beakBot = K.mesh(K.cone(0.06, 0.1, 20), toy('#f07a14', {rough: 0.3, coat: 0.8}), {pos: [0, -0.02, 0.04], rot: [Math.PI / 2 + 0.12, 0, 0], scale: [1, 1, 0.5], ink: INK_W * 0.8});
+			beak.add(rig.beakTop, rig.beakBot);
+			H.add(beak);
+		}
+
+		// ears
+		if (sp.ear === 'long') {
+			[-1, 1].forEach((s) => {
+				const piv = new T.Group();
+				piv.position.set(s * 0.13, 0.27, -0.03);
+				const ear = K.mesh(K.capsule(0.075, 0.3, 14), skin, {pos: [0, 0.2, 0], scale: [1, 1, 0.62], ink: INK_W});
+				const inner = K.mesh(K.capsule(0.04, 0.24, 10), toy(lighten(sp.dark, 0.45), SKIN), {pos: [0, 0.2, 0.03], scale: [1, 1, 0.5], cast: false});
+				piv.add(ear, inner);
+				piv.userData.base = s * -0.16;
+				H.add(piv);
+				rig.ears.push(piv);
+			});
+		} else if (sp.ear === 'round') {
+			[-1, 1].forEach((s) => {
+				const piv = new T.Group();
+				piv.position.set(s * 0.27, 0.24, -0.02);
+				const ear = K.mesh(S, limb, {scale: [0.12, 0.12, 0.08], ink: INK_W});
+				piv.add(ear);
+				if (!sp.limb) piv.add(K.mesh(S, toy(sp.light, SKIN), {pos: [0, 0, 0.045], scale: [0.065, 0.065, 0.04], cast: false}));
+				piv.userData.base = s * -0.5;
+				piv.rotation.z = piv.userData.base;
+				H.add(piv);
+				rig.ears.push(piv);
+			});
+		} else if (sp.ear === 'point') {
+			[-1, 1].forEach((s) => {
+				const piv = new T.Group();
+				piv.position.set(s * 0.22, 0.23, -0.04);
+				const ear = K.mesh(K.cone(0.12, 0.28, 20), skin, {pos: [0, 0.12, 0], scale: [1, 1, 0.55], ink: INK_W});
+				const tip = K.mesh(K.cone(0.055, 0.1, 16), toy(darken(sp.dark, 0.5), SKIN), {pos: [0, 0.22, 0], scale: [1, 1, 0.6], cast: false});
+				const inner = K.mesh(K.cone(0.065, 0.17, 16), toy(sp.light, SKIN), {pos: [0, 0.1, 0.035], scale: [1, 1, 0.4], cast: false});
+				piv.add(ear, tip, inner);
+				piv.userData.base = s * -0.42;
+				H.add(piv);
+				rig.ears.push(piv);
+			});
+		} else if (sp.ear === 'tuft') {
+			const piv = new T.Group();
+			piv.position.set(0, 0.33, 0);
+			[-0.5, 0, 0.5].forEach((a) => {
+				const f = K.mesh(K.capsule(0.03, 0.1, 8), toy(sp.dark, SKIN), {pos: [Math.sin(a) * 0.06, 0.07, 0], rot: [0, 0, -a], ink: INK_W * 0.8});
+				piv.add(f);
+			});
+			piv.userData.base = 0;
+			H.add(piv);
+			rig.ears.push(piv);
+		}
+
+		// panda patches and frog eye bumps sit behind the eyes
+		const [ea, el] = sp.eye;
+		if (name === 'panda') {
+			[-1, 1].forEach((s) => {
+				const n = onHead(R, s * ea, el - 0.02, -0.012);
+				const p = K.mesh(S16, toy(sp.dark, SKIN), {scale: [0.1, 0.125, 0.05], cast: false});
+				p.position.copy(n.p);
+				face(p, n.n);
+				p.rotateZ(s * 0.5);
+				H.add(p);
+			});
+		}
+		if (name === 'frog') {
+			[-1, 1].forEach((s) => {
+				const n = onHead(R, s * ea, el, -0.07);
+				const bump = K.mesh(S, skin, {scale: 0.13, ink: INK_W});
+				bump.position.copy(n.p);
+				H.add(bump);
+			});
+		}
+
+		// eyes: a white, a pupil with a shine; and the shapes for happy (^ ^) and squeezed (> <) eyes
+		const white = toy('#ffffff', {rough: 0.2, coat: 1});
+		const black = toy('#1a1030', {rough: 0.12, coat: 1});
+		const shine = K.mat.basic('#ffffff');
+		const inkM = K.mat.basic(INK);
+		const big = name === 'frog' ? 1.25 : 1;
+		[-1, 1].forEach((s) => {
+			const n = onHead(R, s * ea, el, name === 'frog' ? 0.07 : -0.005);
+			const grp = new T.Group();
+			grp.position.copy(n.p);
+			face(grp, n.n);
+			H.add(grp);
+			const open = new T.Group();
+			const w = K.mesh(S16, white, {scale: [0.075 * big, 0.092 * big, 0.045], ink: INK_W * 0.75, cast: false});
+			const pupilG = new T.Group();
+			pupilG.position.z = 0.03;
+			const pupil = K.mesh(S16, black, {scale: [0.05 * big, 0.06 * big, 0.03], cast: false});
+			const sh = K.mesh(K.sphere(8), shine, {pos: [-0.018 * big, 0.024 * big, 0.026], scale: 0.017 * big, cast: false});
+			const sh2 = K.mesh(K.sphere(8), shine, {pos: [0.017 * big, -0.02 * big, 0.026], scale: 0.008 * big, cast: false});
+			pupilG.add(pupil, sh, sh2);
+			open.add(w, pupilG);
+			const happy = K.mesh(K.torus(0.05 * big, 0.013, 16, Math.PI), inkM, {pos: [0, -0.02, 0.03], cast: false});
+			happy.visible = false;
+			const squeeze = new T.Group();
+			[1, -1].forEach((k) => squeeze.add(K.mesh(K.capsule(0.012, 0.05, 6), inkM, {pos: [0, k * 0.018, 0.03], rot: [0, 0, Math.PI / 2 + k * s * 0.5], cast: false})));
+			squeeze.visible = false;
+			grp.add(open, happy, squeeze);
+			rig.eyes.push({grp, open, pupilG, happy, squeeze, s});
+			// the brow above it
+			const bn = onHead(R, s * ea * 0.95, el + (name === 'frog' ? 0.38 : 0.27), 0.004);
+			const brow = new T.Group();
+			brow.position.copy(bn.p);
+			face(brow, bn.n);
+			brow.add(K.mesh(K.capsule(0.017, 0.07, 6), toy(darken(sp.dark, 0.35), {rough: 0.5}), {rot: [0, 0, Math.PI / 2 - s * 0.16], cast: false}));
+			brow.userData.base = brow.position.clone();
+			brow.userData.n = bn.n.clone();
+			H.add(brow);
+			rig.brows.push(brow);
+		});
+
+		// arms: each hangs from a shoulder pivot, pointed by the rig toward wherever the hand should go
+		[-1, 1].forEach((s) => {
+			const piv = new T.Group();
+			piv.position.set(s * RIG.shoulder[0], RIG.shoulder[1], RIG.shoulder[2]);
+			const arm = K.mesh(K.capsule(0.068, 0.17, 12), limb, {pos: [0, -0.13, 0], ink: INK_W});
+			const paw = K.mesh(S16, limb, {pos: [0, -0.25, 0], scale: 0.085, ink: INK_W});
+			piv.add(arm, paw);
+			g.add(piv);
+			rig.arms.push(piv);
+		});
+
+		root.traverse((o) => {
+			if (o.isMesh && !o.userData.ink && o.castShadow === undefined) o.castShadow = true;
+		});
+
+		return rig;
+	}
+
+	function setMouth(rig, kind) {
+		if (rig.mouthKind === kind || !MOUTHS[kind]) return;
+		rig.mouthKind = kind;
+		rig.mouthMat.map = mouthTexture(kind, rig.sp.wide || 1);
+	}
+
+	/* ---------- the balloon: a lathe of the classic balloon outline ---------- */
+	let BALLOON_GEO = null;
+
+	function balloonGeo() {
+		if (BALLOON_GEO) return BALLOON_GEO;
+		const pts = [];
+		// the 2D outline (top at +1, knot at -1.05), radius ~1
+		for (let i = 0; i <= 40; i++) {
+			const u = i / 40;
+			const a = u * Math.PI;
+			const y = Math.cos(a);
+			let r = Math.sin(a);
+			r *= y < 0 ? 1 - Math.pow(-y, 2.2) * 0.42 : 1; // narrower toward the knot
+			pts.push(new T.Vector2(Math.max(0.0001, r * 0.98), y * (y < 0 ? 1.08 : 1)));
+		}
+		BALLOON_GEO = new T.LatheGeometry(pts.reverse(), 48);
+		BALLOON_GEO.userData.shared = true;
+		BALLOON_GEO.computeVertexNormals();
+
+		return BALLOON_GEO;
+	}
+
+	const patternTex = {};
+
+	function balloonPattern(v) {
+		if (patternTex[v]) return patternTex[v];
+		const {col, pat} = BALLOONS[v];
+		const tex = K.canvasTex(512, 256, (c, W, H) => {
+			c.fillStyle = col;
+			c.fillRect(0, 0, W, H);
+			c.fillStyle = 'rgba(255,255,255,.9)';
+			if (pat === 'dots') {
+				for (let r = 0; r < 4; r++) for (let i = 0; i < 8; i++) {
+					ell(c, ((i + (r % 2) * 0.5) / 8) * W, 40 + r * 52, 13, 15);
+					c.fill();
+				}
+			} else if (pat === 'stripes') {
+				for (let i = 0; i < 8; i++) c.fillRect((i / 8) * W, 0, W / 22, H);
+			} else if (pat === 'stars') {
+				for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) {
+					c.save();
+					c.translate(((i + (r % 2) * 0.5) / 6) * W, 50 + r * 70);
+					c.beginPath();
+					for (let k = 0; k < 10; k++) {
+						const a = -Math.PI / 2 + (k * Math.PI) / 5;
+						c.lineTo(Math.cos(a) * (k % 2 ? 8 : 20), Math.sin(a) * (k % 2 ? 8 : 20) * 1.15);
+					}
+					c.closePath();
+					c.fill();
+					c.restore();
+				}
+			} else {
+				c.lineWidth = 12;
+				c.strokeStyle = 'rgba(255,255,255,.9)';
+				[70, 150].forEach((y) => {
+					c.beginPath();
+					for (let i = 0; i <= 16; i++) c.lineTo((i / 16) * W, y + (i % 2 ? -22 : 22));
+					c.stroke();
+				});
+			}
+		});
+		patternTex[v] = tex;
+
+		return tex;
+	}
+
+	// returns {root, spin, body, mat, knot}: root moves, spin wobbles/squashes, body is the rubber
+	function balloon(v) {
+		const root = new T.Group();
+		const spin = new T.Group();
+		root.add(spin);
+		const m = new T.MeshPhysicalMaterial({
+			color: '#ffffff', map: balloonPattern(v), roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08, sheen: 0.4, sheenColor: new T.Color('#ffffff'),
+			emissive: new T.Color(BALLOONS[v].col), emissiveIntensity: 0.06
+		});
+		const body = new T.Mesh(balloonGeo(), m);
+		body.castShadow = true;
+		K.outline(body, 0.018);
+		const knot = K.mesh(K.cone(0.12, 0.16, 16), K.mat.toy(darken(BALLOONS[v].col, 0.18), {rough: 0.3}), {pos: [0, -1.12, 0], rot: [Math.PI, 0, 0], ink: 0.02});
+		body.add(knot);
+		spin.add(body);
+
+		return {root, spin, body, mat: m, knot, col: BALLOONS[v].col};
+	}
+
+	/* ---------- the silly bomb: a round toy with a face ---------- */
+	function bomb() {
+		const root = new T.Group();
+		const spin = new T.Group();
+		root.add(spin);
+		const m = new T.MeshPhysicalMaterial({color: '#4a4488', roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.12, emissive: new T.Color('#ff6a00'), emissiveIntensity: 0});
+		const body = new T.Mesh(K.sphere(40), m);
+		body.castShadow = true;
+		K.outline(body, 0.02);
+		spin.add(body);
+		// a shine stripe and the cap the fuse comes out of
+		const cap = K.mesh(K.cylinder(0.3, 0.36, 0.26, 24), K.mat.toy('#a99bff', {rough: 0.3, coat: 1}), {pos: [0.38, 0.84, 0], rot: [0, 0, -0.42], ink: 0.02});
+		spin.add(cap);
+		// face (eyes + mouth) on the front
+		const eyes = [-1, 1].map((s) => {
+			const grp = new T.Group();
+			grp.position.set(s * 0.3, 0.06, 0.92);
+			grp.rotation.y = s * 0.3;
+			const w = K.mesh(K.sphere(24), K.mat.toy('#ffffff', {rough: 0.2, coat: 1}), {scale: [0.2, 0.24, 0.1], ink: 0.02, cast: false});
+			const pg = new T.Group();
+			pg.position.z = 0.07;
+			pg.add(K.mesh(K.sphere(20), K.mat.toy('#1a1030', {rough: 0.12, coat: 1}), {scale: [0.12, 0.14, 0.06], cast: false}));
+			pg.add(K.mesh(K.sphere(12), K.mat.basic('#ffffff'), {pos: [-0.04, 0.05, 0.05], scale: 0.035, cast: false}));
+			grp.add(w, pg);
+			spin.add(grp);
+
+			return {grp, pg, s};
+		});
+		const mouthMat = new T.MeshStandardMaterial({map: mouthTexture('smile', 1, 1.9), transparent: true, depthWrite: false, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2});
+		const mouth = new T.Mesh(patch(1.01, MP.phi, MP.th0 + 0.12, MP.th), mouthMat);
+		mouth.renderOrder = 2;
+		spin.add(mouth);
+
+		return {root, spin, body, mat: m, cap, eyes, mouthMat, mouthKind: 'smile'};
+	}
+
+	/* ---------- props ---------- */
+	// a round podium in the player's colour (or a soft grey when nobody has picked that buddy)
+	function podium(color) {
+		const grp = new T.Group();
+		const top = K.mesh(K.cylinder(0.62, 0.66, 0.16, 48), toy(color || '#e9e4f5', {rough: 0.35, coat: 0.8}), {pos: [0, -0.08, 0], receive: true, ink: 0.012});
+		const rim = K.mesh(K.torus(0.62, 0.035, 48), toy(color ? lighten(color, 0.55) : '#ffffff', {rough: 0.3}), {pos: [0, 0.0, 0], rot: [Math.PI / 2, 0, 0], cast: false});
+		const base = K.mesh(K.cylinder(0.7, 0.74, 0.08, 48), toy(color ? darken(color, 0.25) : '#cfc7e6', {rough: 0.5}), {pos: [0, -0.2, 0], receive: true});
+		top.receiveShadow = true;
+		grp.add(top, rim, base);
+		grp.userData.top = top;
+		grp.userData.rim = rim;
+		grp.userData.base = base;
+
+		return grp;
+	}
+
+	function recolorPodium(p, color) {
+		p.userData.top.material = toy(color || '#e9e4f5', {rough: 0.35, coat: 0.8});
+		p.userData.rim.material = toy(color ? lighten(color, 0.55) : '#ffffff', {rough: 0.3});
+		p.userData.base.material = toy(color ? darken(color, 0.25) : '#cfc7e6', {rough: 0.5});
+	}
+
+	// the prank button: a big arcade button with a silly face on top
+	const prankTop = {};
+
+	function prankButton(color) {
+		if (!prankTop[color]) {
+			prankTop[color] = K.canvasTex(256, 256, (c) => {
+				c.fillStyle = color;
+				c.fillRect(0, 0, 256, 256);
+				c.translate(128, 128);
+				c.scale(3.4, 3.4);
+				c.translate(-16, -16);
+				ell(c, 16, 16, 12, 12);
+				c.fillStyle = '#ffd23f';
+				c.fill();
+				ink(c, 1.6);
+				c.beginPath();
+				c.moveTo(9.5, 13.5);
+				c.quadraticCurveTo(12, 11, 14, 13.5);
+				c.moveTo(18.5, 13);
+				c.lineTo(23.5, 13);
+				ink(c, 2);
+				c.beginPath();
+				c.moveTo(10, 19);
+				c.bezierCurveTo(13, 23.5, 19, 23.5, 22, 19);
+				c.closePath();
+				c.fillStyle = '#fff';
+				c.fill();
+				ink(c, 1.6);
+				rrect(c, 14, 21, 5, 6.5, 2.5);
+				c.fillStyle = '#ff6f91';
+				c.fill();
+				ink(c, 1.6);
+			});
+		}
+		const grp = new T.Group();
+		const base = K.mesh(K.cylinder(0.36, 0.4, 0.14, 40), toy('#ffffff', {rough: 0.4}), {pos: [0, 0.07, 0], receive: true, ink: 0.012});
+		const cap = new T.Group();
+		cap.position.y = 0.14;
+		const capBody = K.mesh(K.cylinder(0.29, 0.3, 0.14, 40), toy(darken(color, 0.15), {rough: 0.25, coat: 1}), {pos: [0, 0.07, 0], ink: 0.012});
+		const topM = new T.MeshPhysicalMaterial({map: prankTop[color], roughness: 0.25, clearcoat: 1});
+		const top = new T.Mesh(new T.CircleGeometry(0.29, 40), topM);
+		top.rotation.x = -Math.PI / 2;
+		top.position.y = 0.141;
+		cap.add(capBody, top);
+		grp.add(base, cap);
+		grp.userData.cap = cap;
+
+		return grp;
+	}
+
+	// a soap-bubble shield
+	function shieldBubble() {
+		const m = new T.MeshPhysicalMaterial({color: '#bdf1ff', roughness: 0.05, transparent: true, opacity: 0.32, iridescence: 1, iridescenceIOR: 1.3, clearcoat: 1, depthWrite: false, side: T.DoubleSide});
+		const s = new T.Mesh(K.sphere(32), m);
+		s.scale.setScalar(0.78);
+		s.position.y = 0.66;
+		s.renderOrder = 5;
+
+		return s;
+	}
+
+	/* ---------- things that land on a buddy's head after a pop ---------- */
+	const wear = {
+		splat(color) {
+			const g = new T.Group();
+			const m = toy(color, {rough: 0.15, coat: 1});
+			g.add(K.mesh(K.sphere(16), m, {scale: [0.09, 0.09, 0.03], cast: false}));
+			for (let i = 0; i < 5; i++) {
+				const a = (i / 5) * TAU + Math.random();
+				g.add(K.mesh(K.sphere(10), m, {pos: [Math.cos(a) * 0.09, Math.sin(a) * 0.09, 0], scale: [0.035, 0.035, 0.02], cast: false}));
+			}
+
+			return g;
+		},
+		spikes(color) {
+			const g = new T.Group();
+			const m = toy(color, SKIN);
+			for (let i = 0; i < 9; i++) {
+				const a = -1 + (i / 8) * 2;
+				const c = K.mesh(K.cone(0.06, 0.3, 10), m, {pos: [Math.sin(a) * 0.26, 0.28 + Math.cos(a) * 0.04, -0.04 + (i % 2) * 0.06], rot: [0, 0, -a * 0.9], ink: INK_W});
+				g.add(c);
+			}
+
+			return g;
+		},
+		afro(color) {
+			const g = new T.Group();
+			const m = toy(color, {rough: 0.85, sheen: 1});
+			for (let i = 0; i < 22; i++) {
+				const u = Math.random() * 2 - 1;
+				const a = Math.random() * TAU;
+				const r = Math.sqrt(1 - u * u);
+				const p = new T.Vector3(r * Math.cos(a), Math.abs(u) * 0.8 + 0.25, r * Math.sin(a) * 0.9 - 0.08);
+				g.add(K.mesh(K.sphere(14), m, {pos: [p.x * 0.4, p.y * 0.42, p.z * 0.4], scale: 0.17 + Math.random() * 0.05}));
+			}
+
+			return g;
+		},
+		hat() {
+			const g = new T.Group();
+			const tex = K.canvasTex(128, 128, (c) => {
+				c.fillStyle = '#9b6bff';
+				c.fillRect(0, 0, 128, 128);
+				c.fillStyle = '#ffd23f';
+				for (let i = -2; i < 6; i++) {
+					c.beginPath();
+					c.moveTo(i * 32, 0);
+					c.lineTo(i * 32 + 16, 0);
+					c.lineTo(i * 32 + 16 + 64, 128);
+					c.lineTo(i * 32 + 64, 128);
+					c.fill();
+				}
+			});
+			g.add(K.mesh(K.cone(0.16, 0.42, 24), new T.MeshPhysicalMaterial({map: tex, roughness: 0.4, clearcoat: 0.6}), {pos: [0, 0.21, 0], ink: INK_W}));
+			g.add(K.mesh(K.sphere(12), toy('#ff5fd2', {rough: 0.9, sheen: 1}), {pos: [0, 0.44, 0], scale: 0.07}));
+			g.add(K.mesh(K.torus(0.16, 0.025, 20), toy('#ffd23f'), {rot: [Math.PI / 2, 0, 0]}));
+
+			return g;
+		}
+	};
+
+	/* ---------- sprites drawn in code: the warning sign, the comic POW, the pop counter ---------- */
+	let WARN = null;
+
+	function warnSprite() {
+		if (!WARN) {
+			WARN = K.canvasTex(128, 128, (c) => {
+				c.translate(64, 68);
+				c.beginPath();
+				c.moveTo(0, -50);
+				c.lineTo(52, 40);
+				c.lineTo(-52, 40);
+				c.closePath();
+				c.lineJoin = 'round';
+				c.lineWidth = 20;
+				c.strokeStyle = INK;
+				c.stroke();
+				c.fillStyle = '#ffd23f';
+				c.fill();
+				c.lineWidth = 8;
+				c.strokeStyle = '#ff5d73';
+				c.stroke();
+				c.fillStyle = INK;
+				rrect(c, -7, -24, 14, 38, 7);
+				c.fill();
+				ell(c, 0, 25, 8, 8);
+				c.fill();
+			});
+		}
+		const s = new T.Sprite(new T.SpriteMaterial({map: WARN, depthWrite: false, toneMapped: false}));
+		s.scale.setScalar(0.42);
+		s.renderOrder = 25;
+
+		return s;
+	}
+
+	let POW = null;
+
+	function powSprite() {
+		if (!POW) {
+			POW = K.canvasTex(512, 512, (c) => {
+				c.translate(256, 256);
+				const spikes = (R, r, n, fill, w) => {
+					c.beginPath();
+					for (let i = 0; i < n * 2; i++) {
+						const a = (i / (n * 2)) * TAU;
+						const rr = i % 2 ? r * (0.9 + Math.random() * 0.15) : R * (0.9 + Math.random() * 0.15);
+						c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+					}
+					c.closePath();
+					c.fillStyle = fill;
+					c.fill();
+					c.lineJoin = 'round';
+					c.lineWidth = w;
+					c.strokeStyle = INK;
+					c.stroke();
+				};
+				spikes(240, 150, 14, '#ff5d73', 14);
+				spikes(190, 115, 12, '#ffd23f', 12);
+				spikes(120, 80, 10, '#ffffff', 10);
+			});
+		}
+		const s = new T.Sprite(new T.SpriteMaterial({map: POW, depthWrite: false, depthTest: false, toneMapped: false, transparent: true}));
+		s.renderOrder = 40;
+		s.visible = false;
+
+		return s;
+	}
+
+	// the pop counter by the podium: a yellow POP burst with the number on it
+	function popCounter() {
+		const cv = document.createElement('canvas');
+		cv.width = 192;
+		cv.height = 192;
+		const c = cv.getContext('2d');
+		const tex = new T.CanvasTexture(cv);
+		tex.colorSpace = T.SRGBColorSpace;
+		const s = new T.Sprite(new T.SpriteMaterial({map: tex, depthWrite: false, toneMapped: false}));
+		s.renderOrder = 30;
+		s.scale.setScalar(0.5);
+		s.visible = false;
+		s.setText = (txt) => {
+			c.clearRect(0, 0, 192, 192);
+			c.save();
+			c.translate(96, 96);
+			c.beginPath();
+			for (let i = 0; i < 24; i++) {
+				const a = (i / 24) * TAU;
+				const r = i % 2 ? 62 : 84;
+				c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+			}
+			c.closePath();
+			c.fillStyle = '#ffd23f';
+			c.fill();
+			c.lineJoin = 'round';
+			c.lineWidth = 10;
+			c.strokeStyle = INK;
+			c.stroke();
+			c.font = `800 ${txt.length > 1 ? 74 : 92}px Fredoka, "Baloo Bhaijaan 2", sans-serif`;
+			c.textAlign = 'center';
+			c.textBaseline = 'middle';
+			c.lineWidth = 16;
+			c.strokeStyle = INK;
+			c.strokeText(txt, 0, 6);
+			c.fillStyle = '#ffffff';
+			c.fillText(txt, 0, 6);
+			c.restore();
+			tex.needsUpdate = true;
+
+			return s;
+		};
+		s.setText('0');
+
+		return s;
+	}
+
+	// a flat chevron for the "pass it this way" hint, painted on the lawn
+	let CHEV = null;
+
+	function chevronGeo() {
+		if (CHEV) return CHEV;
+		const sh = new T.Shape();
+		sh.moveTo(-0.17, -0.12);
+		sh.lineTo(0, 0.06);
+		sh.lineTo(0.17, -0.12);
+		sh.lineTo(0.17, 0.02);
+		sh.lineTo(0, 0.2);
+		sh.lineTo(-0.17, 0.02);
+		sh.closePath();
+		CHEV = new T.ShapeGeometry(sh);
+		CHEV.rotateX(-Math.PI / 2);
+		CHEV.userData.shared = true;
+
+		return CHEV;
+	}
+
+	/* ---------- the party place ---------- */
+	const THEMES = ['meadow', 'forest', 'beach', 'rainbow'];
+	const LOOK = {
+		meadow: {sky: ['#4fb8ff', '#9fe0ff', '#e8fbff'], ground: '#6cc443', ring: '#9be070', edge: '#fff6c8', hemi: ['#dff4ff', '#5d8a36']},
+		forest: {sky: ['#5cc0ff', '#b6ecff', '#ecfdff'], ground: '#58b23f', ring: '#8fd667', edge: '#e9c58f', hemi: ['#e6fff0', '#3f6c2c']},
+		beach: {sky: ['#3fb6ff', '#a8e6ff', '#f0fbff'], ground: '#f2cd7c', ring: '#fff0cc', edge: '#36c6e8', hemi: ['#e8f8ff', '#b88f52']},
+		rainbow: {sky: ['#8fd4ff', '#d6f1ff', '#fff0fa'], ground: '#8fdc78', ring: '#c6f3b4', edge: '#ffc2e0', hemi: ['#fff0ff', '#6fae60']}
+	};
+
 	function seeded(seed) {
 		let s = seed;
 
@@ -100,1504 +918,414 @@
 		};
 	}
 
-	/* ---------- the cast ---------- */
-	const SPECIES = {
-		bunny: {main: '#ff8fc0', dark: '#e2559b', light: '#fff1f7', ear: 'long', eye: [29, -8], mouth: [0, 34], pitch: 1.25},
-		bear: {main: '#cf8f4f', dark: '#9a5f2a', light: '#f8dfb8', ear: 'round', eye: [29, -10], mouth: [0, 36], pitch: 0.8},
-		frog: {main: '#62d65c', dark: '#2f9e3f', light: '#e6ffc2', ear: 'none', eye: [36, -34], mouth: [0, 32], mouthScale: 1.3, pitch: 0.95},
-		fox: {main: '#ff8a3d', dark: '#d65c16', light: '#fff3e0', ear: 'point', eye: [29, -10], mouth: [0, 36], tail: true, pitch: 1.1},
-		panda: {main: '#fbf9ff', dark: '#3d3557', light: '#ffffff', ear: 'round', eye: [30, -6], mouth: [0, 36], limb: '#3d3557', pitch: 0.9},
-		chick: {main: '#ffd84a', dark: '#f0a31a', light: '#fff5bd', ear: 'tuft', eye: [27, -10], mouth: [0, 20], beak: true, foot: '#ff9a2e', pitch: 1.4}
-	};
-	const CAST = Object.keys(SPECIES);
-
-	/* ---------- puppet parts: {w, h, ox, oy, draw(c, spec)}; drawn with the pivot at 0,0 ---------- */
-	const PARTS = {
-		body: {
-			w: 132, h: 126, ox: 66, oy: 64,
-			draw(c, sp) {
-				form(c, () => {
-					c.beginPath();
-					c.moveTo(0, -54);
-					c.bezierCurveTo(44, -54, 58, -10, 57, 18);
-					c.bezierCurveTo(55, 46, 30, 55, 0, 55);
-					c.bezierCurveTo(-30, 55, -55, 46, -57, 18);
-					c.bezierCurveTo(-58, -10, -44, -54, 0, -54);
-					c.closePath();
-				}, lit(c, sp.main, 0, 0, 62), () => {
-					ell(c, 0, 22, 33, 31);
-					c.fillStyle = sp.light;
-					c.fill();
-				});
-			}
-		},
-		arm: {
-			w: 48, h: 96, ox: 24, oy: 14,
-			draw(c, sp) {
-				const col = sp.limb || sp.main;
-				union(c, [() => rrect(c, -12, -8, 24, 66, 12), () => ell(c, 0, 62, 16, 16)], lit(c, col, 0, 30, 46));
-				// the paw's little shine
-				ell(c, -4, 57, 5, 4);
-				c.fillStyle = 'rgba(255,255,255,.35)';
-				c.fill();
-			}
-		},
-		foot: {
-			w: 72, h: 46, ox: 36, oy: 24,
-			draw(c, sp) {
-				ell(c, 0, 0, 29, 16);
-				c.fillStyle = lit(c, sp.foot || sp.limb || sp.dark, 0, 0, 28);
-				c.fill();
-				ink(c);
-			}
-		},
-		tail: {
-			w: 104, h: 124, ox: 14, oy: 110,
-			draw(c, sp) {
-				form(c, () => {
-					c.beginPath();
-					c.moveTo(0, 0);
-					c.bezierCurveTo(26, -14, 84, -30, 74, -86);
-					c.bezierCurveTo(60, -112, 14, -70, 0, 0);
-					c.closePath();
-				}, lit(c, sp.main, 40, -50, 60), () => {
-					ell(c, 70, -92, 30, 30);
-					c.fillStyle = sp.light;
-					c.fill();
-				});
-			}
-		},
-		ear: {
-			w: 84, h: 150, ox: 42, oy: 138,
-			draw(c, sp) {
-				if (sp.ear === 'long') {
-					ell(c, 0, -68, 21, 64);
-					c.fillStyle = lit(c, sp.main, 0, -68, 60);
-					c.fill();
-					ink(c);
-					ell(c, 0, -62, 10, 46);
-					c.fillStyle = lighten(sp.dark, 0.45);
-					c.fill();
-				} else if (sp.ear === 'round') {
-					const col = sp.limb || sp.main;
-					ell(c, 0, -16, 29, 29);
-					c.fillStyle = lit(c, col, 0, -16, 30);
-					c.fill();
-					ink(c);
-					if (!sp.limb) {
-						ell(c, 0, -14, 15, 15);
-						c.fillStyle = sp.light;
-						c.fill();
-					}
-				} else if (sp.ear === 'point') {
-					form(c, () => {
-						c.beginPath();
-						c.moveTo(-30, 6);
-						c.quadraticCurveTo(-28, -52, 2, -84);
-						c.quadraticCurveTo(28, -46, 30, 6);
-						c.closePath();
-					}, lit(c, sp.main, 0, -30, 60), () => {
-						ell(c, 2, -86, 22, 26);
-						c.fillStyle = darken(sp.dark, 0.5);
-						c.fill();
-					});
-					c.beginPath();
-					c.moveTo(-13, 2);
-					c.quadraticCurveTo(-10, -32, 2, -50);
-					c.quadraticCurveTo(13, -30, 14, 2);
-					c.closePath();
-					c.fillStyle = sp.light;
-					c.fill();
-				} else if (sp.ear === 'tuft') {
-					union(c, [-0.55, 0, 0.55].map((a) => () => ell(c, Math.sin(a) * 22, -20 - Math.cos(a) * 10, 9, 22, a)), sp.dark, 4.5);
-				}
-			}
-		},
-		head: {
-			w: 204, h: 190, ox: 102, oy: 100,
-			draw(c, sp, name) {
-				const blush = (x, y, col = 'rgba(255,70,120,.32)') => {
-					ell(c, x, y, 13, 8);
-					c.fillStyle = col;
-					c.fill();
-					ell(c, -x, y, 13, 8);
-					c.fill();
-				};
-				const nose = (y, rx = 10, ry = 7, col = INK) => {
-					ell(c, 0, y, rx, ry);
-					c.fillStyle = col;
-					c.fill();
-					ell(c, -rx * 0.3, y - ry * 0.35, rx * 0.3, ry * 0.25);
-					c.fillStyle = 'rgba(255,255,255,.6)';
-					c.fill();
-				};
-				if (name === 'frog') {
-					const shapes = [() => ell(c, 0, 12, 80, 52), () => ell(c, -36, -32, 31, 31), () => ell(c, 36, -32, 31, 31)];
-					union(c, shapes, lit(c, sp.main, 0, 0, 86));
-					c.save();
-					ell(c, 0, 12, 80, 52);
-					c.clip();
-					ell(c, 0, 58, 66, 30);
-					c.fillStyle = sp.light;
-					c.fill();
-					c.restore();
-					c.fillStyle = sp.dark;
-					ell(c, -8, 6, 3, 2.4);
-					c.fill();
-					ell(c, 8, 6, 3, 2.4);
-					c.fill();
-					blush(54, 22, 'rgba(255,90,90,.3)');
-
-					return;
-				}
-				const trace = () => {
-					if (name === 'fox') {
-						c.beginPath();
-						c.moveTo(0, -60);
-						c.bezierCurveTo(48, -60, 68, -28, 70, -2);
-						c.lineTo(90, 24);
-						c.quadraticCurveTo(58, 54, 0, 62);
-						c.quadraticCurveTo(-58, 54, -90, 24);
-						c.lineTo(-70, -2);
-						c.bezierCurveTo(-68, -28, -48, -60, 0, -60);
-						c.closePath();
-					} else {
-						const dims = {bunny: [72, 62], bear: [75, 64], panda: [76, 64], chick: [69, 64]}[name];
-						ell(c, 0, 0, dims[0], dims[1]);
-					}
-				};
-				trace();
-				c.fillStyle = lit(c, sp.main, 0, 0, 78);
-				c.fill();
-				c.save();
-				c.clip();
-				if (name === 'bunny') {
-					ell(c, 0, 30, 35, 25);
-					c.fillStyle = sp.light;
-					c.fill();
-				} else if (name === 'bear') {
-					ell(c, 0, 28, 37, 28);
-					c.fillStyle = sp.light;
-					c.fill();
-				} else if (name === 'fox') {
-					c.fillStyle = sp.light;
-					ell(c, -50, 40, 50, 36, 0.35);
-					c.fill();
-					ell(c, 50, 40, 50, 36, -0.35);
-					c.fill();
-				} else if (name === 'panda') {
-					c.fillStyle = sp.dark;
-					ell(c, -31, -5, 22, 28, 0.38);
-					c.fill();
-					ell(c, 31, -5, 22, 28, -0.38);
-					c.fill();
-				}
-				c.restore();
-				trace();
-				ink(c);
-				if (name === 'bunny') {
-					nose(15, 8, 6, sp.dark);
-					blush(50, 20);
-				} else if (name === 'bear') {
-					nose(14, 12, 8.5, '#4a2a12');
-					blush(54, 18, 'rgba(255,90,70,.28)');
-				} else if (name === 'fox') {
-					nose(16, 10, 7.5);
-				} else if (name === 'panda') {
-					nose(16, 9, 6.5);
-					blush(52, 26, 'rgba(255,110,150,.4)');
-				} else if (name === 'chick') {
-					blush(46, 16, 'rgba(255,110,40,.4)');
-				}
-			}
+	// instanced little things (flowers, tufts, pebbles) scattered on the ground, never on the play area
+	function scatter(group, geometry, material, n, rnd, {rMin = 4.2, rMax = 16, scale = [0.7, 1.3], y = 0, colors = null, avoid = null, tilt = 0} = {}) {
+		const im = new T.InstancedMesh(geometry, material, n);
+		const m = new T.Matrix4();
+		const q = new T.Quaternion();
+		const e = new T.Euler();
+		const c = new T.Color();
+		let k = 0;
+		for (let i = 0; i < n * 4 && k < n; i++) {
+			const a = rnd() * TAU;
+			const r = rMin + Math.sqrt(rnd()) * (rMax - rMin);
+			const x = Math.cos(a) * r;
+			const z = Math.sin(a) * r * 0.85;
+			if (avoid && avoid(x, z)) continue;
+			const s = scale[0] + rnd() * (scale[1] - scale[0]);
+			q.setFromEuler(e.set((rnd() - 0.5) * tilt, rnd() * TAU, (rnd() - 0.5) * tilt));
+			m.compose(new T.Vector3(x, y, z), q, new T.Vector3(s, s, s));
+			im.setMatrixAt(k, m);
+			if (colors) im.setColorAt(k, c.set(colors[k % colors.length]));
+			k++;
 		}
-	};
+		im.count = k;
+		im.castShadow = false;
+		im.receiveShadow = false;
+		group.add(im);
 
-	/* ---------- faces: eyes and mouths are shared by the whole cast (and by the silly bomb) ---------- */
-	const FACE = {
-		eye: {
-			w: 54, h: 62, ox: 27, oy: 31,
-			draw(c) {
-				form(c, () => ell(c, 0, 0, 19, 24), '#fff', () => {
-					ell(c, 0, -30, 30, 16);
-					c.fillStyle = 'rgba(36,18,77,.12)';
-					c.fill();
-				}, 4);
+		return im;
+	}
+
+	function tree(kind, s, col) {
+		const g = new T.Group();
+		if (kind === 'round') {
+			g.add(K.mesh(K.cylinder(0.12, 0.18, 1.2, 10), matte('#9a6a3e'), {pos: [0, 0.6, 0]}));
+			[[0, 1.7, 0, 0.85], [-0.45, 1.35, 0.15, 0.55], [0.48, 1.4, -0.1, 0.6], [0.1, 2.2, -0.1, 0.55]].forEach(([x, y, z, r]) =>
+				g.add(K.mesh(K.sphere(14), toy(col, {rough: 0.75, coat: 0.1}), {pos: [x, y, z], scale: r})));
+		} else if (kind === 'pine') {
+			g.add(K.mesh(K.cylinder(0.1, 0.14, 0.6, 8), matte('#8a5a32'), {pos: [0, 0.3, 0]}));
+			[[0.9, 1.1, 0.8], [0.72, 0.95, 1.45], [0.5, 0.8, 2.0]].forEach(([r, h, y]) => g.add(K.mesh(K.cone(r, h, 14), toy(col, {rough: 0.8, coat: 0.1}), {pos: [0, y, 0]})));
+		} else if (kind === 'palm') {
+			const trunk = new T.Group();
+			for (let i = 0; i < 7; i++) trunk.add(K.mesh(K.cylinder(0.11, 0.14, 0.36, 10), matte(i % 2 ? '#c99561' : '#b58250'), {pos: [Math.sin(i * 0.25) * 0.25, 0.18 + i * 0.33, 0], rot: [0, 0, -0.12]}));
+			g.add(trunk);
+			const top = new T.Vector3(0.45, 2.45, 0);
+			for (let i = 0; i < 7; i++) {
+				const a = (i / 7) * TAU;
+				const leaf = K.mesh(K.sphere(12), toy('#3fbf55', {rough: 0.7}), {pos: [top.x + Math.cos(a) * 0.55, top.y - 0.1, Math.sin(a) * 0.55], scale: [0.65, 0.07, 0.2], rot: [0, -a, -0.35]});
+				g.add(leaf);
 			}
-		},
-		pupil: {
-			w: 30, h: 30, ox: 15, oy: 15,
-			draw(c) {
-				ell(c, 0, 0, 10.5, 11.5);
-				c.fillStyle = INK;
-				c.fill();
-				ell(c, -3.6, -4.2, 3.8, 3.8);
-				c.fillStyle = '#fff';
-				c.fill();
-				ell(c, 3.4, 4, 1.7, 1.7);
-				c.fillStyle = 'rgba(255,255,255,.7)';
-				c.fill();
+			g.add(K.mesh(K.sphere(12), matte('#7a4a20'), {pos: [top.x, top.y - 0.15, 0.1], scale: 0.13}));
+		} else if (kind === 'lolly') {
+			g.add(K.mesh(K.cylinder(0.06, 0.06, 1.6, 8), toy('#ffffff', {rough: 0.3}), {pos: [0, 0.8, 0]}));
+			const disc = K.mesh(K.cylinder(0.6, 0.6, 0.18, 32), toy(col, {rough: 0.2, coat: 1}), {pos: [0, 1.9, 0], rot: [Math.PI / 2, 0, 0], ink: 0.02});
+			g.add(disc);
+			g.add(K.mesh(K.torus(0.36, 0.06, 28), toy('#ffffff', {rough: 0.2, coat: 1}), {pos: [0, 1.9, 0.1]}));
+		} else if (kind === 'mushroom') {
+			g.add(K.mesh(K.cylinder(0.14, 0.18, 0.4, 12), toy('#fff6e8', {rough: 0.6}), {pos: [0, 0.2, 0]}));
+			g.add(K.mesh(K.sphere(20), toy('#ff5d5d', {rough: 0.35, coat: 0.8}), {pos: [0, 0.42, 0], scale: [0.36, 0.24, 0.36], ink: 0.015}));
+			for (let i = 0; i < 5; i++) {
+				const a = (i / 5) * TAU;
+				g.add(K.mesh(K.sphere(8), K.mat.basic('#ffffff'), {pos: [Math.cos(a) * 0.2, 0.55, Math.sin(a) * 0.2], scale: 0.05, cast: false}));
 			}
-		},
-		'eye-happy': {
-			w: 54, h: 40, ox: 27, oy: 24,
-			draw(c) {
-				c.beginPath();
-				c.moveTo(-17, 8);
-				c.quadraticCurveTo(0, -22, 17, 8);
-				ink(c, 6.5);
-			}
-		},
-		'eye-shut': {
-			w: 54, h: 30, ox: 27, oy: 12,
-			draw(c) {
-				c.beginPath();
-				c.moveTo(-17, -2);
-				c.quadraticCurveTo(0, 13, 17, -2);
-				ink(c, 6.5);
-			}
-		},
-		// squeezed tight: > <
-		'eye-squeeze': {
-			w: 54, h: 44, ox: 27, oy: 22,
-			draw(c) {
-				c.beginPath();
-				c.moveTo(-14, -13);
-				c.lineTo(10, 0);
-				c.lineTo(-14, 13);
-				ink(c, 6.5);
-			}
-		},
-		brow: {
-			w: 40, h: 16, ox: 20, oy: 8,
-			draw(c) {
-				rrect(c, -15, -4.5, 30, 9, 4.5);
-				c.fillStyle = INK;
-				c.fill();
-			}
-		},
-		'm-smile': {
-			w: 60, h: 34, ox: 30, oy: 10,
-			draw(c) {
-				c.beginPath();
-				c.moveTo(-19, -3);
-				c.quadraticCurveTo(0, 19, 19, -3);
-				ink(c, 5.5);
-			}
-		},
-		'm-open': {
-			w: 68, h: 54, ox: 34, oy: 14,
-			draw(c) {
-				form(c, () => {
-					c.beginPath();
-					c.moveTo(-25, -8);
-					c.lineTo(25, -8);
-					c.quadraticCurveTo(25, 30, 0, 30);
-					c.quadraticCurveTo(-25, 30, -25, -8);
-					c.closePath();
-				}, '#7a1b3f', () => {
-					ell(c, 0, 26, 15, 11);
-					c.fillStyle = '#ff7a9c';
-					c.fill();
-					c.fillStyle = '#fff';
-					c.fillRect(-18, -8, 36, 8);
-				}, 4.5);
-			}
-		},
-		'm-o': {
-			w: 44, h: 50, ox: 22, oy: 20,
-			draw(c) {
-				ell(c, 0, 4, 12, 16);
-				c.fillStyle = '#7a1b3f';
-				c.fill();
-				ink(c, 4.5);
-			}
-		},
-		// teeth gritted in a wobbly panic
-		'm-panic': {
-			w: 76, h: 44, ox: 38, oy: 18,
-			draw(c) {
-				c.beginPath();
-				c.moveTo(-28, -8);
-				c.quadraticCurveTo(-14, -15, 0, -8);
-				c.quadraticCurveTo(14, -1, 28, -8);
-				c.lineTo(28, 10);
-				c.quadraticCurveTo(14, 18, 0, 11);
-				c.quadraticCurveTo(-14, 4, -28, 11);
-				c.closePath();
-				c.fillStyle = '#fff';
-				c.fill();
-				ink(c, 4.5);
-				c.save();
-				c.clip();
-				c.lineWidth = 2.6;
-				c.strokeStyle = INK;
-				c.beginPath();
-				for (let x = -19; x <= 19; x += 9.5) {
-					c.moveTo(x, -16);
-					c.lineTo(x, 20);
-				}
-				c.stroke();
-				c.restore();
-			}
-		},
-		'm-tongue': {
-			w: 60, h: 56, ox: 30, oy: 12,
-			draw(c) {
-				rrect(c, -10, 0, 20, 30, 10);
-				c.fillStyle = '#ff6f91';
-				c.fill();
-				ink(c, 4.5);
-				c.beginPath();
-				c.moveTo(0, 8);
-				c.lineTo(0, 22);
-				c.lineWidth = 2.6;
-				c.strokeStyle = '#d94a70';
-				c.stroke();
-				c.beginPath();
-				c.moveTo(-20, -4);
-				c.quadraticCurveTo(0, 12, 20, -4);
-				ink(c, 5.5);
-			}
-		},
-		'm-wail': {
-			w: 64, h: 66, ox: 32, oy: 22,
-			draw(c) {
-				form(c, () => {
-					c.beginPath();
-					c.moveTo(-18, -12);
-					c.quadraticCurveTo(0, -20, 18, -12);
-					c.quadraticCurveTo(30, 36, 0, 36);
-					c.quadraticCurveTo(-30, 36, -18, -12);
-					c.closePath();
-				}, '#7a1b3f', () => {
-					ell(c, 0, 34, 16, 12);
-					c.fillStyle = '#ff7a9c';
-					c.fill();
-				}, 4.5);
-			}
-		},
-		'm-grin': {
-			w: 68, h: 44, ox: 34, oy: 14,
-			draw(c) {
-				c.beginPath();
-				c.moveTo(-25, -7);
-				c.quadraticCurveTo(0, 1, 25, -7);
-				c.quadraticCurveTo(18, 22, 0, 22);
-				c.quadraticCurveTo(-18, 22, -25, -7);
-				c.closePath();
-				c.fillStyle = '#fff';
-				c.fill();
-				ink(c, 4.5);
-				c.beginPath();
-				c.moveTo(-20, 7);
-				c.quadraticCurveTo(0, 13, 20, 7);
-				c.lineWidth = 2.4;
-				c.stroke();
-			}
-		},
-		'beak-0': {
-			w: 52, h: 40, ox: 26, oy: 18,
-			draw(c) {
-				c.beginPath();
-				c.moveTo(-18, 0);
-				c.quadraticCurveTo(0, -15, 18, 0);
-				c.quadraticCurveTo(0, 17, -18, 0);
-				c.closePath();
-				c.fillStyle = lit(c, '#ff9a2e', 0, 0, 20);
-				c.fill();
-				ink(c, 4.5);
-				c.beginPath();
-				c.moveTo(-14, 1);
-				c.quadraticCurveTo(0, 6, 14, 1);
-				c.lineWidth = 2.6;
-				c.stroke();
-			}
-		},
-		'beak-1': {
-			w: 56, h: 64, ox: 28, oy: 24,
-			draw(c) {
-				ell(c, 0, 8, 14, 17);
-				c.fillStyle = '#7a1b3f';
-				c.fill();
-				ink(c, 4.5);
-				c.fillStyle = lit(c, '#ff9a2e', 0, 0, 22);
-				c.beginPath();
-				c.moveTo(-19, -4);
-				c.quadraticCurveTo(0, -22, 19, -4);
-				c.quadraticCurveTo(0, 2, -19, -4);
-				c.closePath();
-				c.fill();
-				ink(c, 4.5);
-				c.beginPath();
-				c.moveTo(-16, 20);
-				c.quadraticCurveTo(0, 40, 16, 20);
-				c.quadraticCurveTo(0, 24, -16, 20);
-				c.closePath();
-				c.fill();
-				ink(c, 4.5);
-			}
+		} else if (kind === 'bush') {
+			[[0, 0.3, 0, 0.42], [-0.35, 0.22, 0.1, 0.3], [0.35, 0.24, -0.05, 0.32]].forEach(([x, y, z, r]) => g.add(K.mesh(K.sphere(12), toy(col, {rough: 0.8}), {pos: [x, y, z], scale: r})));
 		}
-	};
+		g.scale.setScalar(s);
+		g.traverse((o) => o.isMesh && (o.castShadow = true));
 
-	// each player's neckerchief, in their own colour: it is how you tell whose buddy is whose
-	const SCARF = {
-		w: 136, h: 62, ox: 68, oy: 12,
-		draw(c, col) {
-			const shapes = [
-				() => {
-					c.beginPath();
-					c.moveTo(-52, -2);
-					c.quadraticCurveTo(0, 22, 52, -2);
-					c.lineTo(48, 15);
-					c.quadraticCurveTo(0, 40, -48, 15);
-					c.closePath();
-				},
-				() => {
-					c.beginPath();
-					c.moveTo(26, 16);
-					c.lineTo(58, 44);
-					c.lineTo(28, 40);
-					c.closePath();
-				}
-			];
-			union(c, shapes, lit(c, col, 0, 10, 60), 4.5);
-			c.beginPath();
-			c.moveTo(-40, 8);
-			c.quadraticCurveTo(0, 28, 40, 8);
-			c.lineWidth = 3;
-			c.strokeStyle = 'rgba(255,255,255,.45)';
-			c.stroke();
-		}
-	};
-
-	/* ---------- the balloon ---------- */
-	const BALLOONS = [
-		{col: '#ffc928', pat: 'dots'},
-		{col: '#7be04b', pat: 'stripes'},
-		{col: '#2fe0c0', pat: 'stars'},
-		{col: '#ff5fd2', pat: 'zig'}
-	];
-
-	function balloonPath(c) {
-		c.beginPath();
-		c.moveTo(0, 110);
-		c.bezierCurveTo(-58, 100, -104, 42, -104, -8);
-		c.bezierCurveTo(-104, -72, -56, -110, 0, -110);
-		c.bezierCurveTo(56, -110, 104, -72, 104, -8);
-		c.bezierCurveTo(104, 42, 58, 100, 0, 110);
-		c.closePath();
+		return g;
 	}
 
-	function drawBalloon(c, {col, pat}) {
-		// the knot first, so the body sits on top of it
-		c.beginPath();
-		c.moveTo(-5, 104);
-		c.lineTo(-17, 132);
-		c.quadraticCurveTo(0, 124, 17, 132);
-		c.lineTo(5, 104);
-		c.closePath();
-		c.fillStyle = darken(col, 0.18);
-		c.fill();
-		ink(c);
-		balloonPath(c);
-		const g = c.createRadialGradient(-38, -48, 8, 0, 0, 132);
-		g.addColorStop(0, lighten(col, 0.55));
-		g.addColorStop(0.45, col);
-		g.addColorStop(1, darken(col, 0.3));
-		c.fillStyle = g;
-		c.fill();
-		c.save();
-		c.clip();
-		// the pattern, printed on the rubber
-		c.fillStyle = 'rgba(255,255,255,.34)';
-		c.strokeStyle = 'rgba(255,255,255,.34)';
-		if (pat === 'dots') {
-			for (let y = -100; y <= 110; y += 42) {
-				for (let x = -110 + ((y / 42) % 2 ? 21 : 0); x <= 110; x += 42) {
-					ell(c, x, y, 9, 9);
-					c.fill();
-				}
-			}
-		} else if (pat === 'stripes') {
-			c.lineWidth = 18;
-			for (let y = -90; y <= 100; y += 46) {
-				c.beginPath();
-				c.moveTo(-120, y + 14);
-				c.quadraticCurveTo(0, y - 16, 120, y + 14);
-				c.stroke();
-			}
-		} else if (pat === 'stars') {
-			[[-52, -30], [30, -64], [56, 8], [-18, 36], [-66, 52], [26, 78], [-8, -84]].forEach(([x, y], i) => {
-				star(c, x, y, 15, 7, 5, i);
-				c.fill();
-			});
-		} else {
-			c.lineWidth = 12;
-			for (let y = -76; y <= 90; y += 50) {
-				c.beginPath();
-				for (let x = -120; x <= 120; x += 30) c[x === -120 ? 'moveTo' : 'lineTo'](x, y + ((x / 30) % 2 ? -14 : 14));
-				c.stroke();
-			}
-		}
-		// the darker edge on the shadow side
-		const rim = c.createRadialGradient(-20, -24, 70, 0, 0, 128);
-		rim.addColorStop(0, 'rgba(26,11,61,0)');
-		rim.addColorStop(1, 'rgba(26,11,61,.38)');
-		c.fillStyle = rim;
-		c.fillRect(-120, -120, 240, 250);
-		// light bouncing back from below
-		ell(c, 46, 74, 46, 14, -0.6);
-		c.fillStyle = 'rgba(255,255,255,.2)';
-		c.fill();
-		c.restore();
-		balloonPath(c);
-		ink(c);
-		// the shine
-		ell(c, -46, -54, 15, 30, 0.62);
-		c.fillStyle = 'rgba(255,255,255,.82)';
-		c.fill();
-		ell(c, -68, -8, 5, 9, 0.2);
-		c.fill();
+	function cloud(s) {
+		const g = new T.Group();
+		const m = toy('#ffffff', {rough: 0.9, coat: 0, sheen: 0.4});
+		[[0, 0, 0, 1], [-1.1, -0.2, 0.1, 0.75], [1.1, -0.15, 0, 0.8], [0.4, 0.45, 0, 0.7], [-0.5, 0.35, 0, 0.6]].forEach(([x, y, z, r]) => g.add(K.mesh(K.sphere(12), m, {pos: [x, y, z], scale: [r, r * 0.8, r], cast: false})));
+		g.scale.setScalar(s);
+
+		return g;
 	}
 
-	// rubber stretched thin: paler in the middle, with stress lines (faded in as the balloon gets huge)
-	function drawStrain(c) {
-		balloonPath(c);
-		c.save();
-		c.clip();
-		const g = c.createRadialGradient(0, -6, 10, 0, 0, 118);
-		g.addColorStop(0, 'rgba(255,255,255,.62)');
-		g.addColorStop(0.7, 'rgba(255,255,255,.3)');
-		g.addColorStop(1, 'rgba(255,255,255,0)');
-		c.fillStyle = g;
-		c.fillRect(-120, -120, 240, 250);
-		c.lineWidth = 3;
-		c.strokeStyle = 'rgba(255,255,255,.7)';
-		for (let i = 0; i < 9; i++) {
-			const a = (i / 9) * TAU + 0.3;
-			c.beginPath();
-			c.moveTo(Math.cos(a) * 52, Math.sin(a) * 52 - 4);
-			c.lineTo(Math.cos(a + 0.08) * 92, Math.sin(a + 0.08) * 94 - 4);
-			c.stroke();
-		}
-		c.restore();
-	}
+	// a painted lawn (or sand): soft blotches of lighter and darker colour, repeated across the ground
+	const groundTexs = {};
 
-	// sticky slime dripping over the top
-	function drawGoo(c) {
-		const shapes = [() => {
-			c.beginPath();
-			c.moveTo(-100, -20);
-			c.bezierCurveTo(-100, -80, -54, -116, 0, -116);
-			c.bezierCurveTo(54, -116, 100, -80, 100, -20);
-			c.quadraticCurveTo(60, -40, 0, -36);
-			c.quadraticCurveTo(-60, -40, -100, -20);
-			c.closePath();
-		}, ...[[-78, -16, 15, 34], [-34, -24, 16, 50], [14, -26, 14, 30], [58, -22, 17, 46], [88, -12, 11, 22]].map(([x, y, w, h]) => () => rrect(c, x - w, y, w * 2, h + 20, w))];
-		union(c, shapes, lit(c, '#9be33a', 0, -60, 110), 4.5);
-		c.fillStyle = 'rgba(255,255,255,.55)';
-		ell(c, -40, -84, 12, 6, -0.5);
-		c.fill();
-		ell(c, 58, 14, 5, 9);
-		c.fill();
-	}
-
-	/* ---------- the silly bomb: a round toy with a worried face ---------- */
-	function drawBomb(c) {
-		// the cap
-		c.save();
-		c.rotate(0.38);
-		rrect(c, -24, -122, 48, 36, 9);
-		c.fillStyle = lit(c, '#a99bff', 0, -104, 34);
-		c.fill();
-		ink(c);
-		c.restore();
-		ell(c, 0, 0, 100, 100);
-		const g = c.createRadialGradient(-36, -44, 8, 0, 0, 120);
-		g.addColorStop(0, '#8d86c9');
-		g.addColorStop(0.42, '#4a4488');
-		g.addColorStop(1, '#231d55');
-		c.fillStyle = g;
-		c.fill();
-		c.save();
-		c.clip();
-		// a cool light on the far edge, so the round shape reads against a dark room
-		c.beginPath();
-		c.arc(0, 0, 91, 0.2, 1.9);
-		c.lineWidth = 12;
-		c.strokeStyle = 'rgba(120,220,255,.45)';
-		c.stroke();
-		c.restore();
-		ell(c, 0, 0, 100, 100);
-		ink(c);
-		ell(c, -44, -52, 14, 27, 0.66);
-		c.fillStyle = 'rgba(255,255,255,.7)';
-		c.fill();
-		ell(c, -66, -10, 5, 8, 0.2);
-		c.fill();
-	}
-
-	/* ---------- podiums, buttons and signs ---------- */
-	function drawPodium(c, col) {
-		// the side of the drum
-		c.beginPath();
-		c.moveTo(-122, 0);
-		c.lineTo(-122, 34);
-		c.bezierCurveTo(-122, 66, 122, 66, 122, 34);
-		c.lineTo(122, 0);
-		c.closePath();
-		const side = c.createLinearGradient(-122, 0, 122, 0);
-		side.addColorStop(0, darken(col, 0.42));
-		side.addColorStop(0.5, darken(col, 0.18));
-		side.addColorStop(1, darken(col, 0.48));
-		c.fillStyle = side;
-		c.fill();
-		ink(c);
-		// the top
-		ell(c, 0, 0, 122, 40);
-		const top = c.createLinearGradient(0, -40, 0, 40);
-		top.addColorStop(0, lighten(col, 0.32));
-		top.addColorStop(1, col);
-		c.fillStyle = top;
-		c.fill();
-		ink(c);
-		ell(c, 0, 0, 100, 30);
-		c.setLineDash([2, 17]);
-		c.lineWidth = 7;
-		c.strokeStyle = 'rgba(255,255,255,.75)';
-		c.stroke();
-		c.setLineDash([]);
-	}
-
-	// the prank button: a cheeky face sticking its tongue out
-	function drawPrank(c, col) {
-		ell(c, 0, 5, 46, 46);
-		c.fillStyle = darken(col, 0.45);
-		c.fill();
-		ink(c);
-		ell(c, 0, -2, 46, 46);
-		c.fillStyle = lit(c, col, 0, -2, 46);
-		c.fill();
-		ink(c);
-		c.lineWidth = 5.5;
-		c.strokeStyle = '#fff';
-		c.beginPath();
-		c.moveTo(-23, -14);
-		c.quadraticCurveTo(-15, -24, -7, -14);
-		c.stroke();
-		c.beginPath();
-		c.moveTo(8, -18);
-		c.lineTo(23, -13);
-		c.stroke();
-		c.beginPath();
-		c.moveTo(-20, 3);
-		c.quadraticCurveTo(0, 20, 20, 3);
-		c.stroke();
-		rrect(c, -8, 8, 16, 21, 8);
-		c.fillStyle = '#fff';
-		c.fill();
-	}
-
-	function drawShield(c) {
-		ell(c, 0, 0, 150, 150);
-		const g = c.createRadialGradient(0, 0, 70, 0, 0, 150);
-		g.addColorStop(0, 'rgba(140,235,255,.04)');
-		g.addColorStop(0.8, 'rgba(140,235,255,.3)');
-		g.addColorStop(1, 'rgba(255,255,255,.75)');
-		c.fillStyle = g;
-		c.fill();
-		c.lineWidth = 5;
-		c.strokeStyle = 'rgba(255,255,255,.9)';
-		c.stroke();
-		c.beginPath();
-		c.arc(0, 0, 124, 3.5, 4.6);
-		c.lineWidth = 12;
-		c.strokeStyle = 'rgba(255,255,255,.85)';
-		c.stroke();
-		c.beginPath();
-		c.arc(0, 0, 124, 0.5, 0.9);
-		c.lineWidth = 8;
-		c.stroke();
-	}
-
-	// the big comic "pow" shape
-	function drawBurst(c) {
-		const spiky = (R, r, n, rot) => {
-			c.beginPath();
-			for (let i = 0; i < n * 2; i++) {
-				const a = rot + (i * Math.PI) / n;
-				const d = i % 2 ? r : R * (i % 4 ? 1 : 0.86);
-				c[i ? 'lineTo' : 'moveTo'](Math.cos(a) * d, Math.sin(a) * d);
-			}
-			c.closePath();
-		};
-		spiky(150, 86, 12, 0.1);
-		c.fillStyle = '#ff9417';
-		c.fill();
-		ink(c, 6);
-		spiky(112, 62, 12, 0.3);
-		c.fillStyle = '#ffd23f';
-		c.fill();
-		spiky(70, 36, 10, 0);
-		c.fillStyle = '#fffbe0';
-		c.fill();
-	}
-
-	function drawAfro(c) {
-		const rnd = seeded(7);
-		const puffs = [];
-		for (let i = 0; i < 16; i++) {
-			const a = Math.PI + (i / 15) * Math.PI;
-			puffs.push([Math.cos(a) * 112, Math.sin(a) * 86 + 10, 40 + rnd() * 12]);
-		}
-		for (let i = 0; i < 9; i++) puffs.push([(i - 4) * 26, -40 - rnd() * 30, 46]);
-		puffs.push([-118, 44, 34], [118, 44, 34], [0, 0, 74], [-62, -4, 60], [62, -4, 60]);
-		union(c, puffs.map(([x, y, r]) => () => ell(c, x, y, r, r)), '#f4f1ff', 5);
-		// curls: little shaded arcs, so the wig looks fluffy when it is tinted
-		c.lineWidth = 5;
-		c.strokeStyle = 'rgba(36,18,77,.2)';
-		for (let i = 0; i < 26; i++) {
-			const x = (rnd() - 0.5) * 230;
-			const y = -92 + rnd() * 130;
-			c.beginPath();
-			c.arc(x, y, 12 + rnd() * 8, rnd() * TAU, rnd() * TAU + 2.4);
-			c.stroke();
-		}
-		c.fillStyle = 'rgba(255,255,255,.7)';
-		ell(c, -60, -70, 26, 12, -0.5);
-		c.fill();
-	}
-
-	// hair standing on end
-	function drawSpikes(c) {
-		const shapes = [];
-		for (let i = 0; i < 9; i++) {
-			const a = -Math.PI / 2 + (i - 4) * 0.27;
-			const len = 96 + (i % 2) * 34;
-			shapes.push(() => {
-				c.beginPath();
-				c.moveTo(Math.cos(a - 0.2) * 44, Math.sin(a - 0.2) * 44);
-				c.lineTo(Math.cos(a) * len, Math.sin(a) * len);
-				c.lineTo(Math.cos(a + 0.2) * 44, Math.sin(a + 0.2) * 44);
-				c.closePath();
-			});
-		}
-		shapes.push(() => ell(c, 0, -30, 62, 26));
-		union(c, shapes, '#f4f1ff', 5);
-	}
-
-	function drawHat(c) {
-		form(c, () => {
-			c.beginPath();
-			c.moveTo(-40, 0);
-			c.lineTo(0, -92);
-			c.lineTo(40, 0);
-			c.quadraticCurveTo(0, 14, -40, 0);
-			c.closePath();
-		}, '#ff5fd2', () => {
-			c.lineWidth = 11;
-			c.strokeStyle = '#ffd23f';
-			for (let y = -70; y < 20; y += 30) {
-				c.beginPath();
-				c.moveTo(-50, y + 14);
-				c.lineTo(50, y - 14);
-				c.stroke();
-			}
-		});
-		ell(c, 0, -94, 13, 13);
-		c.fillStyle = '#fff';
-		c.fill();
-		ink(c, 4.5);
-	}
-
-	/* ---------- the room: a bright, happy place outdoors, a different one each time ----------
-	   meadow  a sunny field of flowers under a blue sky, rolling green hills
-	   forest  a sunny glade: round trees, mushrooms and soft beams of sunlight
-	   beach   blue sea, golden sand, palm trees and a beach umbrella
-	   rainbow a pastel park with a big rainbow and lollipop trees
-	   The buddies stand on the grass (or sand); the sky is behind the ones at the back. */
-	const THEMES = ['meadow', 'forest', 'beach', 'rainbow'];
-
-	function sky(c, W, top, mid, bottom, horizon) {
-		const g = c.createLinearGradient(0, 0, 0, horizon);
-		g.addColorStop(0, top);
-		g.addColorStop(0.6, mid);
-		g.addColorStop(1, bottom);
-		c.fillStyle = g;
-		c.fillRect(0, 0, W, horizon + 4);
-	}
-
-	function sun(c, x, y, r) {
-		const halo = c.createRadialGradient(x, y, r * 0.6, x, y, r * 3.2);
-		halo.addColorStop(0, 'rgba(255,246,170,.75)');
-		halo.addColorStop(1, 'rgba(255,246,170,0)');
-		c.fillStyle = halo;
-		c.fillRect(x - r * 3.2, y - r * 3.2, r * 6.4, r * 6.4);
-		c.save();
-		c.translate(x, y);
-		c.strokeStyle = 'rgba(255,214,60,.55)';
-		c.lineWidth = 9;
-		c.lineCap = 'round';
-		for (let i = 0; i < 12; i++) {
-			const a = (i / 12) * TAU;
-			c.beginPath();
-			c.moveTo(Math.cos(a) * r * 1.3, Math.sin(a) * r * 1.3);
-			c.lineTo(Math.cos(a) * r * 1.7, Math.sin(a) * r * 1.7);
-			c.stroke();
-		}
-		c.restore();
-		ell(c, x, y, r, r);
-		c.fillStyle = '#ffe14d';
-		c.fill();
-		ink(c, 5);
-		// a happy face on the sun
-		c.fillStyle = INK;
-		ell(c, x - r * 0.32, y - r * 0.1, r * 0.09, r * 0.13);
-		c.fill();
-		ell(c, x + r * 0.32, y - r * 0.1, r * 0.09, r * 0.13);
-		c.fill();
-		c.beginPath();
-		c.arc(x, y + r * 0.1, r * 0.38, 0.15 * Math.PI, 0.85 * Math.PI);
-		c.lineWidth = 5;
-		c.strokeStyle = INK;
-		c.stroke();
-		ell(c, x - r * 0.55, y + r * 0.2, r * 0.14, r * 0.09);
-		ell(c, x + r * 0.55, y + r * 0.2, r * 0.14, r * 0.09);
-		c.fillStyle = 'rgba(255,120,120,.55)';
-		c.fill();
-	}
-
-	// a puffy cartoon cloud (one path, filled once, outlined)
-	function cloud(c, x, y, s, fill = '#ffffff') {
-		c.beginPath();
-		[[0, 0, 46], [-50, 12, 34], [50, 10, 36], [-22, -24, 32], [24, -22, 34]].forEach(([dx, dy, r]) => {
-			c.moveTo(x + (dx + r) * s, y + dy * s);
-			c.arc(x + dx * s, y + dy * s, r * s, 0, TAU);
-		});
-		c.fillStyle = 'rgba(30,60,120,.12)';
-		c.save();
-		c.translate(0, 8 * s);
-		c.fill();
-		c.restore();
-		c.fillStyle = fill;
-		c.fill();
-	}
-
-	// a soft rolling hill line across the screen, filled down to the bottom
-	function hills(c, W, H, y, amp, waves, phase, fill) {
-		c.beginPath();
-		c.moveTo(0, H);
-		for (let x = 0; x <= W; x += 20) c.lineTo(x, y - Math.sin((x / W) * waves * TAU + phase) * amp - Math.sin((x / W) * waves * 2.3 * TAU) * amp * 0.25);
-		c.lineTo(W, H);
-		c.closePath();
-		c.fillStyle = fill;
-		c.fill();
-	}
-
-	function flower(c, x, y, s, petal) {
-		for (let k = 0; k < 5; k++) {
-			const a = (k / 5) * TAU;
-			ell(c, x + Math.cos(a) * 6 * s, y + Math.sin(a) * 6 * s, 5 * s, 5 * s);
-			c.fillStyle = petal;
-			c.fill();
-		}
-		ell(c, x, y, 4 * s, 4 * s);
-		c.fillStyle = '#ffd23f';
-		c.fill();
-	}
-
-	function grassTufts(c, W, H, top, rnd, col, n = 160) {
-		c.strokeStyle = col;
-		c.lineWidth = 3;
-		c.lineCap = 'round';
-		for (let i = 0; i < n; i++) {
-			const x = rnd() * W;
-			const y = top + rnd() * (H - top);
-			c.beginPath();
-			c.moveTo(x - 5, y - 9);
-			c.lineTo(x, y);
-			c.lineTo(x + 1, y - 12);
-			c.moveTo(x, y);
-			c.lineTo(x + 6, y - 8);
-			c.stroke();
-		}
-	}
-
-	function roundTree(c, x, y, s, leaf, dark) {
-		ell(c, x, y + 4 * s, 60 * s, 14 * s);
-		c.fillStyle = 'rgba(20,70,20,.22)';
-		c.fill();
-		rrect(c, x - 12 * s, y - 90 * s, 24 * s, 92 * s, 8 * s);
-		c.fillStyle = '#9a6332';
-		c.fill();
-		ink(c, 4);
-		c.beginPath();
-		[[0, -150, 62], [-46, -112, 46], [46, -110, 48], [-20, -190, 40], [26, -186, 42]].forEach(([dx, dy, r]) => {
-			c.moveTo(x + (dx + r) * s, y + dy * s);
-			c.arc(x + dx * s, y + dy * s, r * s, 0, TAU);
-		});
-		// ink first (twice as thick), then the leaves on top: only the outer outline shows, not every puff's
-		ink(c, 8);
-		c.fillStyle = leaf;
-		c.fill();
-		ell(c, x - 22 * s, y - 176 * s, 18 * s, 10 * s, -0.5);
-		c.fillStyle = 'rgba(255,255,255,.3)';
-		c.fill();
-		[[-30, -120], [24, -140], [6, -100]].forEach(([dx, dy]) => {
-			ell(c, x + dx * s, y + dy * s, 6 * s, 6 * s);
-			c.fillStyle = dark;
-			c.fill();
-		});
-	}
-
-	function mushroom(c, x, y, s) {
-		rrect(c, x - 9 * s, y - 26 * s, 18 * s, 28 * s, 6 * s);
-		c.fillStyle = '#fff6e6';
-		c.fill();
-		ink(c, 3);
-		c.beginPath();
-		c.moveTo(x - 30 * s, y - 22 * s);
-		c.quadraticCurveTo(x, y - 66 * s, x + 30 * s, y - 22 * s);
-		c.closePath();
-		c.fillStyle = '#ff5d73';
-		c.fill();
-		ink(c, 3);
-		[[-12, -32, 5], [8, -40, 6], [16, -28, 4]].forEach(([dx, dy, r]) => {
-			ell(c, x + dx * s, y + dy * s, r * s, r * s);
-			c.fillStyle = '#fff';
-			c.fill();
-		});
-	}
-
-	function palm(c, x, y, s, lean) {
-		c.save();
-		c.translate(x, y);
-		c.beginPath();
-		c.moveTo(-10 * s, 0);
-		c.quadraticCurveTo(lean * 40 * s, -120 * s, lean * 60 * s, -230 * s);
-		c.lineTo(lean * 60 * s + 16 * s, -226 * s);
-		c.quadraticCurveTo(lean * 40 * s + 18 * s, -118 * s, 12 * s, 0);
-		c.closePath();
-		c.fillStyle = '#b97a45';
-		c.fill();
-		ink(c, 4);
-		c.translate(lean * 60 * s + 8 * s, -230 * s);
-		[-2.8, -2.1, -1.4, -0.7, -0.1, 0.5].forEach((a, i) => {
-			c.save();
-			c.rotate(a);
-			const len = (i % 2 ? 110 : 130) * s;
-			c.beginPath();
-			c.moveTo(0, 0);
-			c.quadraticCurveTo(len * 0.5, -34 * s, len, 12 * s);
-			c.quadraticCurveTo(len * 0.5, 6 * s, 0, 0);
-			c.fillStyle = '#3fbf5a';
-			c.fill();
-			ink(c, 3.5);
-			c.restore();
-		});
-		ell(c, -8 * s, 8 * s, 12 * s, 12 * s);
-		c.fillStyle = '#7a4f2a';
-		c.fill();
-		ink(c, 3);
-		c.restore();
-	}
-
-	function lollipopTree(c, x, y, s, col) {
-		rrect(c, x - 6 * s, y - 110 * s, 12 * s, 112 * s, 5 * s);
-		c.fillStyle = '#fff';
-		c.fill();
-		ink(c, 3.5);
-		ell(c, x, y - 140 * s, 46 * s, 46 * s);
-		c.fillStyle = col;
-		c.fill();
-		ink(c, 4);
-		c.beginPath();
-		for (let a = 0; a < TAU * 2.2; a += 0.2) {
-			const r = (a / (TAU * 2.2)) * 40 * s;
-			c.lineTo(x + Math.cos(a) * r, y - 140 * s + Math.sin(a) * r);
-		}
-		c.lineWidth = 6 * s;
-		c.strokeStyle = 'rgba(255,255,255,.75)';
-		c.stroke();
-	}
-
-	function drawRoom(c, W, H, L, theme = 'meadow') {
-		const rnd = seeded(41);
-		c.lineJoin = 'round';
-		const horizon = Math.round(H * (L.land ? 0.31 : 0.24));
-		const sunX = W * 0.86;
-		const sunY = H * 0.12;
-		if (theme === 'forest') {
-			sky(c, W, '#7fd6ff', '#b6ecff', '#e2fbff', horizon);
-			sun(c, sunX, sunY, 46);
-			cloud(c, W * 0.2, H * 0.1, 1.1);
-			cloud(c, W * 0.55, H * 0.16, 0.8);
-			// a far line of round treetops, then the glade
-			c.beginPath();
-			for (let x = -40; x < W + 80; x += 70 + rnd() * 30) {
-				const r = 50 + rnd() * 30;
-				c.moveTo(x + r, horizon);
-				c.arc(x, horizon - r * 0.35, r, 0, TAU);
-			}
-			c.fillStyle = '#4fb85a';
-			c.fill();
-			hills(c, W, H, horizon + 18, 10, 2, 0.4, '#7fd35c');
-			const ground = c.createLinearGradient(0, horizon, 0, H);
-			ground.addColorStop(0, 'rgba(255,255,255,0)');
-			ground.addColorStop(1, 'rgba(60,140,40,.25)');
-			c.fillStyle = ground;
-			c.fillRect(0, horizon, W, H - horizon);
-			// soft beams of sunlight falling through the trees
-			c.save();
-			c.globalAlpha = 0.16;
-			c.fillStyle = '#fff8c0';
-			[0.2, 0.42, 0.66].forEach((f) => {
-				c.beginPath();
-				c.moveTo(W * f, 0);
-				c.lineTo(W * f + 120, 0);
-				c.lineTo(W * f - 60, H);
-				c.lineTo(W * f - 260, H);
-				c.closePath();
-				c.fill();
-			});
-			c.restore();
-			grassTufts(c, W, H, horizon + 30, rnd, '#5cb845');
-			roundTree(c, W * 0.06, horizon + 120, 1.2, '#4cc062', '#2f9e44');
-			roundTree(c, W * 0.95, horizon + 140, 1.3, '#5ccf6d', '#2f9e44');
-			roundTree(c, W * 0.3, horizon + 26, 0.62, '#62d277', '#2f9e44');
-			roundTree(c, W * 0.72, horizon + 22, 0.58, '#55c66b', '#2f9e44');
-			[[0.12, 0.88], [0.9, 0.84], [0.04, 0.6], [0.97, 0.66]].forEach(([fx, fy]) => mushroom(c, W * fx, H * fy, 1));
-			for (let i = 0; i < 50; i++) flower(c, rnd() * W, horizon + 40 + rnd() * (H - horizon - 40), 0.8, ['#ffffff', '#ffe14d', '#ff9ec7'][i % 3]);
-		} else if (theme === 'beach') {
-			sky(c, W, '#5cc8ff', '#a8e6ff', '#dcf6ff', horizon - 40);
-			sun(c, sunX, sunY, 48);
-			cloud(c, W * 0.18, H * 0.12, 1.1);
-			cloud(c, W * 0.5, H * 0.07, 0.8);
-			// the sea: deep blue, lighter near the shore, little white waves
-			const sea = c.createLinearGradient(0, horizon - 40, 0, horizon + 50);
-			sea.addColorStop(0, '#1f9ee0');
-			sea.addColorStop(1, '#5fd6f5');
-			c.fillStyle = sea;
-			c.fillRect(0, horizon - 40, W, 90);
-			c.strokeStyle = 'rgba(255,255,255,.8)';
-			c.lineWidth = 4;
-			for (let i = 0; i < 18; i++) {
+	function groundTex(theme, base) {
+		if (groundTexs[theme]) return groundTexs[theme];
+		const rnd = seeded(99);
+		const tex = K.canvasTex(512, 512, (c, W, H) => {
+			c.fillStyle = base;
+			c.fillRect(0, 0, W, H);
+			for (let i = 0; i < 220; i++) {
 				const x = rnd() * W;
-				const y = horizon - 30 + rnd() * 70;
-				c.beginPath();
-				c.moveTo(x, y);
-				c.quadraticCurveTo(x + 14, y - 8, x + 28, y);
-				c.stroke();
+				const y = rnd() * H;
+				const r = 12 + rnd() * 46;
+				const light = rnd() < 0.5;
+				const g = c.createRadialGradient(x, y, 0, x, y, r);
+				g.addColorStop(0, light ? 'rgba(255,255,220,.13)' : 'rgba(20,60,10,.1)');
+				g.addColorStop(1, 'rgba(0,0,0,0)');
+				c.fillStyle = g;
+				// wrap round the edges so the tiles meet
+				[[0, 0], [W, 0], [-W, 0], [0, H], [0, -H]].forEach(([dx, dy]) => c.fillRect(x + dx - r, y + dy - r, r * 2, r * 2));
 			}
-			// a sailboat far away
-			c.fillStyle = '#ffffff';
-			c.beginPath();
-			c.moveTo(W * 0.36, horizon - 34);
-			c.lineTo(W * 0.36, horizon - 84);
-			c.lineTo(W * 0.36 + 34, horizon - 34);
-			c.closePath();
-			c.fill();
-			ink(c, 3);
-			rrect(c, W * 0.36 - 22, horizon - 34, 64, 12, 6);
-			c.fillStyle = '#ff5d73';
-			c.fill();
-			ink(c, 3);
-			// the sand, with a foamy edge
-			hills(c, W, H, horizon + 42, 8, 3, 1, '#ffffff');
-			hills(c, W, H, horizon + 50, 8, 3, 1, '#ffe3a3');
-			const sand = c.createLinearGradient(0, horizon, 0, H);
-			sand.addColorStop(0, 'rgba(255,255,255,0)');
-			sand.addColorStop(1, 'rgba(230,170,80,.3)');
-			c.fillStyle = sand;
-			c.fillRect(0, horizon + 40, W, H);
-			for (let i = 0; i < 70; i++) {
-				ell(c, rnd() * W, horizon + 60 + rnd() * (H - horizon - 60), 2, 2);
-				c.fillStyle = rnd() > 0.5 ? '#f2c779' : '#fff3d6';
-				c.fill();
+			if (theme === 'beach') {
+				for (let i = 0; i < 900; i++) {
+					c.fillStyle = rnd() < 0.5 ? 'rgba(200,150,70,.25)' : 'rgba(255,255,255,.35)';
+					c.fillRect(rnd() * W, rnd() * H, 2, 2);
+				}
 			}
-			palm(c, W * 0.05, H * 0.95, 1.3, 0.6);
-			palm(c, W * 0.96, H * 0.92, 1.2, -0.6);
-			[[0.1, 0.62], [0.9, 0.58], [0.5, 0.97]].forEach(([fx, fy], i) => {
-				star(c, W * fx, H * fy, 18, 8);
-				c.fillStyle = ['#ff8a65', '#ffb74d', '#f48fb1'][i];
-				c.fill();
-				ink(c, 3);
-			});
-		} else if (theme === 'rainbow') {
-			sky(c, W, '#a8e4ff', '#d6f1ff', '#fff0fa', horizon);
-			// a big rainbow over the park
-			const rc = ['#ff6b8b', '#ffa94d', '#ffe066', '#7ed957', '#4dc3ff', '#9b7bff'];
-			c.save();
-			c.globalAlpha = 0.7;
-			rc.forEach((col, i) => {
-				c.beginPath();
-				c.arc(W * 0.5, horizon + 40, W * 0.36 - i * 22, Math.PI, TAU);
-				c.lineWidth = 22;
-				c.strokeStyle = col;
-				c.stroke();
-			});
-			c.restore();
-			cloud(c, W * 0.14, horizon - 10, 1.3);
-			cloud(c, W * 0.86, horizon - 10, 1.3);
-			cloud(c, W * 0.35, H * 0.08, 0.7);
-			hills(c, W, H, horizon + 10, 26, 1.5, 0.3, '#ffc2e0');
-			hills(c, W, H, horizon + 40, 20, 2, 2.2, '#a6ecc8');
-			hills(c, W, H, horizon + 70, 10, 2.5, 4, '#bff5a8');
-			grassTufts(c, W, H, horizon + 90, rnd, '#86d870', 120);
-			lollipopTree(c, W * 0.05, H * 0.62, 1.2, '#ff7eb6');
-			lollipopTree(c, W * 0.95, H * 0.66, 1.25, '#9b7bff');
-			lollipopTree(c, W * 0.22, horizon + 70, 0.6, '#ffb74d');
-			lollipopTree(c, W * 0.8, horizon + 76, 0.6, '#4dc3ff');
-			for (let i = 0; i < 70; i++) flower(c, rnd() * W, horizon + 90 + rnd() * (H - horizon - 90), 0.85, ['#ffffff', '#ff9ec7', '#c9a7ff', '#ffd23f'][i % 4]);
-		} else {
-			// meadow
-			sky(c, W, '#5ec6ff', '#9fe0ff', '#d9f5ff', horizon);
-			sun(c, sunX, sunY, 50);
-			cloud(c, W * 0.16, H * 0.11, 1.2);
-			cloud(c, W * 0.48, H * 0.06, 0.8);
-			cloud(c, W * 0.66, H * 0.18, 0.7);
-			hills(c, W, H, horizon - 6, 30, 1.2, 0.8, '#9be27a');
-			hills(c, W, H, horizon + 24, 18, 2, 2.5, '#7fd35c');
-			const ground = c.createLinearGradient(0, horizon, 0, H);
-			ground.addColorStop(0, 'rgba(255,255,255,0)');
-			ground.addColorStop(1, 'rgba(60,150,40,.22)');
-			c.fillStyle = ground;
-			c.fillRect(0, horizon, W, H - horizon);
-			grassTufts(c, W, H, horizon + 30, rnd, '#5cb845');
-			for (let i = 0; i < 110; i++) flower(c, rnd() * W, horizon + 30 + rnd() * (H - horizon - 30), 0.9, ['#ffffff', '#ffe14d', '#ff9ec7', '#c9a7ff'][i % 4]);
-			roundTree(c, W * 0.05, horizon + 90, 1, '#4cc062', '#2f9e44');
-			roundTree(c, W * 0.95, horizon + 100, 1.05, '#5ccf6d', '#2f9e44');
-		}
-		// a soft sunny glow where the game happens, and the dotted ring the thing travels on
-		const cx = L.center.x;
-		const cy = L.center.y + 40;
-		const glow = c.createRadialGradient(cx, cy, 10, cx, cy, Math.min(W, H) * 0.5);
-		glow.addColorStop(0, 'rgba(255,255,230,.35)');
-		glow.addColorStop(1, 'rgba(255,255,230,0)');
-		c.fillStyle = glow;
-		c.fillRect(0, 0, W, H);
-		const ring = Math.min(W, H) * 0.3;
-		ell(c, cx, cy, ring, ring * 0.72);
-		c.fillStyle = 'rgba(255,255,255,.14)';
-		c.fill();
-		c.setLineDash([2, 26]);
-		c.lineWidth = 8;
-		c.lineCap = 'round';
-		c.strokeStyle = 'rgba(255,255,255,.8)';
-		c.stroke();
-		c.setLineDash([]);
-	}
-
-	// the slow turning beams of light behind everything
-	function drawRays(c, S) {
-		c.translate(S / 2, S / 2);
-		for (let i = 0; i < 12; i++) {
-			const a = (i / 12) * TAU;
-			const g = c.createRadialGradient(0, 0, 0, 0, 0, S / 2);
-			g.addColorStop(0, 'rgba(255,255,255,.16)');
-			g.addColorStop(1, 'rgba(255,255,255,0)');
-			c.beginPath();
-			c.moveTo(0, 0);
-			c.arc(0, 0, S / 2, a, a + TAU / 24);
-			c.closePath();
-			c.fillStyle = g;
-			c.fill();
-		}
-	}
-
-	/* ---------- small bits for particles and signs (white, tinted in the game) ---------- */
-	const BITS = {
-		conf: [16, 10, (c) => {
-			rrect(c, -7, -4, 14, 8, 2.5);
-			c.fillStyle = '#fff';
-			c.fill();
-		}],
-		star: [36, 36, (c) => {
-			star(c, 0, 0, 15, 7);
-			c.fillStyle = '#fff';
-			c.fill();
-			c.lineWidth = 2;
-			c.strokeStyle = 'rgba(36,18,77,.35)';
-			c.stroke();
-		}],
-		puff: [64, 64, (c) => {
-			const g = c.createRadialGradient(0, 0, 2, 0, 0, 30);
-			g.addColorStop(0, 'rgba(255,255,255,1)');
-			g.addColorStop(0.6, 'rgba(255,255,255,.7)');
-			g.addColorStop(1, 'rgba(255,255,255,0)');
-			c.fillStyle = g;
-			c.fillRect(-32, -32, 64, 64);
-		}],
-		glow: [256, 256, (c) => {
-			const g = c.createRadialGradient(0, 0, 4, 0, 0, 126);
-			g.addColorStop(0, 'rgba(255,255,255,.9)');
-			g.addColorStop(0.45, 'rgba(255,255,255,.32)');
-			g.addColorStop(1, 'rgba(255,255,255,0)');
-			c.fillStyle = g;
-			c.fillRect(-128, -128, 256, 256);
-		}],
-		spark: [40, 40, (c) => {
-			star(c, 0, 0, 18, 4.5, 4);
-			c.fillStyle = '#fff';
-			c.fill();
-		}],
-		shred: [30, 30, (c) => {
-			c.beginPath();
-			c.moveTo(-12, -8);
-			c.quadraticCurveTo(4, -12, 12, 2);
-			c.quadraticCurveTo(0, 2, -6, 12);
-			c.closePath();
-			c.fillStyle = '#fff';
-			c.fill();
-		}],
-		ring: [220, 220, (c) => {
-			ell(c, 0, 0, 100, 100);
-			c.lineWidth = 12;
-			c.strokeStyle = '#fff';
-			c.stroke();
-		}],
-		drop: [20, 26, (c) => {
-			c.beginPath();
-			c.moveTo(0, -11);
-			c.bezierCurveTo(9, 0, 8, 10, 0, 10);
-			c.bezierCurveTo(-8, 10, -9, 0, 0, -11);
-			c.fillStyle = '#9fe6ff';
-			c.fill();
-			c.lineWidth = 2;
-			c.strokeStyle = '#3aa8e0';
-			c.stroke();
-		}],
-		dot: [16, 16, (c) => {
-			ell(c, 0, 0, 6, 6);
-			c.fillStyle = '#fff';
-			c.fill();
-		}],
-		zig: [34, 60, (c) => {
-			c.beginPath();
-			c.moveTo(4, -26);
-			c.lineTo(-10, 2);
-			c.lineTo(0, 2);
-			c.lineTo(-6, 26);
-			c.lineTo(12, -6);
-			c.lineTo(2, -6);
-			c.closePath();
-			c.fillStyle = '#fff';
-			c.fill();
-			ink(c, 3);
-		}],
-		splat: [110, 110, (c) => {
-			const rnd = seeded(13);
-			const blobs = [[0, 0, 30]];
-			for (let i = 0; i < 9; i++) {
-				const a = (i / 9) * TAU + rnd();
-				const d = 22 + rnd() * 16;
-				blobs.push([Math.cos(a) * d, Math.sin(a) * d, 9 + rnd() * 9]);
-			}
-			blobs.push([8, 40, 7], [-34, 30, 5]);
-			union(c, blobs.map(([x, y, r]) => () => ell(c, x, y, r, r)), '#fff', 3.5);
-			c.fillStyle = 'rgba(255,255,255,.01)';
-			ell(c, -10, -12, 9, 5, -0.5);
-			c.fillStyle = 'rgba(36,18,77,.1)';
-			c.fill();
-		}],
-		// a chevron: "pass it this way"
-		arrow: [56, 60, (c) => {
-			c.beginPath();
-			c.moveTo(-14, -22);
-			c.lineTo(16, 0);
-			c.lineTo(-14, 22);
-			c.lineWidth = 19;
-			c.strokeStyle = INK;
-			c.stroke();
-			c.lineWidth = 10;
-			c.strokeStyle = '#fff';
-			c.stroke();
-		}],
-		// the "it is about to pop!" sign
-		warn: [84, 84, (c) => {
-			c.beginPath();
-			c.moveTo(0, -32);
-			c.lineTo(34, 26);
-			c.lineTo(-34, 26);
-			c.closePath();
-			c.lineJoin = 'round';
-			c.lineWidth = 12;
-			c.strokeStyle = INK;
-			c.stroke();
-			c.fillStyle = '#ffd23f';
-			c.fill();
-			c.lineWidth = 6;
-			c.strokeStyle = '#ffd23f';
-			c.stroke();
-			rrect(c, -4.5, -15, 9, 24, 4.5);
-			c.fillStyle = INK;
-			c.fill();
-			ell(c, 0, 17, 5, 5);
-			c.fill();
-		}],
-		// the little "pop" mark beside each player's count
-		pop: [44, 44, (c) => {
-			star(c, 0, 0, 19, 10, 8, 0.2);
-			c.fillStyle = '#ffd23f';
-			c.fill();
-			ink(c, 3.5);
-		}],
-		heat: [220, 220, (c) => {
-			const g = c.createRadialGradient(0, 10, 10, 0, 0, 100);
-			g.addColorStop(0, 'rgba(255,90,60,.95)');
-			g.addColorStop(0.75, 'rgba(255,60,90,.55)');
-			g.addColorStop(1, 'rgba(255,60,90,0)');
-			ell(c, 0, 0, 98, 98);
-			c.fillStyle = g;
-			c.fill();
-		}],
-		shadow: [200, 60, (c) => {
-			const g = c.createRadialGradient(0, 0, 4, 0, 0, 96);
-			g.addColorStop(0, 'rgba(15,6,50,.5)');
-			g.addColorStop(1, 'rgba(15,6,50,0)');
-			c.save();
-			c.scale(1, 0.28);
-			ell(c, 0, 0, 96, 96);
-			c.fillStyle = g;
-			c.fill();
-			c.restore();
-		}]
-	};
-
-	/* ---------- turning drawings into textures ---------- */
-	const ORIGIN = {};
-
-	function tex(scene, key, w, h, ox, oy, draw) {
-		const Z = BP.Z;
-		if (scene.textures.exists(key)) scene.textures.remove(key);
-		const t = scene.textures.createCanvas(key, Math.ceil(w * Z), Math.ceil(h * Z));
-		const c = t.context;
-		c.save();
-		c.scale(Z, Z);
-		c.translate(ox, oy);
-		c.lineJoin = 'round';
-		c.lineCap = 'round';
-		draw(c);
-		c.restore();
-		t.refresh();
-		ORIGIN[key] = [ox / w, oy / h];
-	}
-
-	const centered = (scene, key, w, h, draw) => tex(scene, key, w, h, w / 2, h / 2, draw);
-	let stamp = '';
-
-	function build(scene, L, theme = 'meadow') {
-		const PEOPLE = BP.PEOPLE;
-		const roomKey = `bp-room-${theme}-${L.W}x${L.H}-${Math.round(L.center.x)}-${Math.round(L.center.y)}`;
-		if (stamp !== String(BP.Z) || !scene.textures.exists('bp-eye')) {
-			stamp = String(BP.Z);
-			Object.entries(FACE).forEach(([name, p]) => tex(scene, `bp-${name}`, p.w, p.h, p.ox, p.oy, (c) => p.draw(c)));
-			CAST.forEach((name) => {
-				const sp = SPECIES[name];
-				Object.entries(PARTS).forEach(([part, p]) => {
-					if (part === 'tail' && !sp.tail) return;
-					if (part === 'ear' && sp.ear === 'none') return;
-					tex(scene, `bp-${name}-${part}`, p.w, p.h, p.ox, p.oy, (c) => p.draw(c, sp, name));
-				});
-			});
-			PEOPLE.forEach((p) => {
-				tex(scene, `bp-scarf-${p.id}`, SCARF.w, SCARF.h, SCARF.ox, SCARF.oy, (c) => SCARF.draw(c, p.color));
-				tex(scene, `bp-podium-${p.id}`, 256, 116, 128, 44, (c) => drawPodium(c, p.color));
-				centered(scene, `bp-prank-${p.id}`, 104, 110, (c) => drawPrank(c, p.color));
-			});
-			tex(scene, 'bp-podium-off', 256, 116, 128, 44, (c) => drawPodium(c, '#6a55b8'));
-			BALLOONS.forEach((b, i) => tex(scene, `bp-balloon-${i}`, 228, 262, 114, 118, (c) => drawBalloon(c, b)));
-			tex(scene, 'bp-strain', 228, 262, 114, 118, drawStrain);
-			tex(scene, 'bp-goo', 228, 262, 114, 118, drawGoo);
-			tex(scene, 'bp-bomb', 232, 262, 116, 142, drawBomb);
-			centered(scene, 'bp-shield', 310, 310, drawShield);
-			centered(scene, 'bp-burst', 320, 320, drawBurst);
-			tex(scene, 'bp-afro', 330, 250, 165, 150, drawAfro);
-			tex(scene, 'bp-spikes', 300, 160, 150, 150, drawSpikes);
-			tex(scene, 'bp-hat', 100, 124, 50, 112, drawHat);
-			Object.entries(BITS).forEach(([name, [w, h, draw]]) => centered(scene, `bp-${name}`, w, h, draw));
-			// the light beams are soft, so they are painted small and stretched
-			if (scene.textures.exists('bp-rays')) scene.textures.remove('bp-rays');
-			const rays = scene.textures.createCanvas('bp-rays', 512, 512);
-			drawRays(rays.context, 512);
-			rays.refresh();
-		}
-		if (!scene.textures.exists(roomKey)) {
-			tex(scene, 'bp-cloud', 270, 160, 135, 95, (c) => cloud(c, 0, 0, 1.4));
-			scene.textures.getTextureKeys().filter((k) => k.startsWith('bp-room-')).forEach((k) => scene.textures.remove(k));
-			tex(scene, roomKey, L.W, L.H, 0, 0, (c) => drawRoom(c, L.W, L.H, L, theme));
-		}
-
-		return roomKey;
-	}
-
-	function add(scene, key, x = 0, y = 0) {
-		const o = ORIGIN[key] || [0.5, 0.5];
-
-		return scene.add.image(x, y, key).setOrigin(o[0], o[1]).setScale(scene.k);
-	}
-
-	// change an image's picture, keeping the new picture's own pivot
-	function swap(img, key) {
-		const o = ORIGIN[key] || [0.5, 0.5];
-
-		return img.setTexture(key).setOrigin(o[0], o[1]);
-	}
-
-	const sc = (img, sx = 1, sy = sx) => img.setScale(img.scene.k * sx, img.scene.k * sy);
-
-	// where each part sits on the puppet, measured from the feet (shared with the rig in players.js)
-	const RIG = {
-		foot: [26, -12], body: [0, -66], scarf: [0, -103], head: [0, -152], shoulder: [50, -94], tail: [38, -44],
-		ears: {long: [30, -46, 0.14], round: [54, -38, 0.5], point: [45, -34, 0.42], tuft: [0, -54, 0]}
-	};
-
-	// a still picture of a buddy, for the results card
-	function portrait(name, color) {
-		const sp = SPECIES[name];
-		const S = 2;
-		const cv = document.createElement('canvas');
-		cv.width = 230 * S;
-		cv.height = 390 * S; // tall enough for the bunny's ears
-		const c = cv.getContext('2d');
-		c.scale(S, S);
-		c.translate(115, 372);
-		c.lineJoin = 'round';
-		c.lineCap = 'round';
-		const put = (x, y, rot, draw, flip = false) => {
-			c.save();
-			c.translate(x, y);
-			c.rotate(rot);
-			if (flip) c.scale(-1, 1);
-			draw();
-			c.restore();
-		};
-		const P = PARTS;
-		if (sp.tail) put(RIG.tail[0], RIG.tail[1], 0, () => P.tail.draw(c, sp, name));
-		put(-RIG.foot[0], RIG.foot[1], 0, () => P.foot.draw(c, sp, name));
-		put(RIG.foot[0], RIG.foot[1], 0, () => P.foot.draw(c, sp, name));
-		put(RIG.body[0], RIG.body[1], 0, () => P.body.draw(c, sp, name));
-		put(RIG.scarf[0], RIG.scarf[1], 0, () => SCARF.draw(c, color));
-		const [hx, hy] = RIG.head;
-		const e = RIG.ears[sp.ear];
-		if (e && sp.ear !== 'tuft') {
-			put(hx - e[0], hy + e[1], -e[2], () => P.ear.draw(c, sp, name));
-			put(hx + e[0], hy + e[1], e[2], () => P.ear.draw(c, sp, name), true);
-		}
-		put(hx, hy, 0, () => P.head.draw(c, sp, name));
-		if (sp.ear === 'tuft') put(hx, hy + e[1], 0, () => P.ear.draw(c, sp, name));
-		[-1, 1].forEach((s) => {
-			put(hx + s * sp.eye[0], hy + sp.eye[1], 0, () => FACE.eye.draw(c));
-			put(hx + s * sp.eye[0] + 1, hy + sp.eye[1] + 2, 0, () => FACE.pupil.draw(c));
 		});
-		put(hx + sp.mouth[0], hy + sp.mouth[1], 0, () => (sp.beak ? FACE['beak-1'] : FACE['m-open']).draw(c));
-		// arms up: hooray
-		put(-RIG.shoulder[0], RIG.shoulder[1], 2.5, () => P.arm.draw(c, sp, name));
-		put(RIG.shoulder[0], RIG.shoulder[1], -2.5, () => P.arm.draw(c, sp, name));
+		tex.wrapS = tex.wrapT = T.RepeatWrapping;
+		tex.repeat.set(26, 26);
+		groundTexs[theme] = tex;
 
-		return cv.toDataURL();
+		return tex;
 	}
 
-	BP.Art = {THEMES, build, add, sc, swap, portrait, draw: {balloon: drawBalloon, room: drawRoom}, SPECIES, CAST, BALLOONS, RIG, INK, num, lighten, darken};
+	// a little flower: five round petals and a yellow middle, one geometry (coloured per instance)
+	let FLOWER = null;
+
+	function flowerGeo() {
+		if (FLOWER) return FLOWER;
+		const parts = [];
+		for (let i = 0; i < 5; i++) {
+			const a = (i / 5) * TAU;
+			const p = new T.SphereGeometry(0.045, 6, 4);
+			p.scale(1, 0.4, 1);
+			p.translate(Math.cos(a) * 0.05, 0.1, Math.sin(a) * 0.05);
+			parts.push(p.toNonIndexed());
+		}
+		const stem = new T.CylinderGeometry(0.008, 0.01, 0.1, 5);
+		stem.translate(0, 0.05, 0);
+		parts.push(stem.toNonIndexed());
+		FLOWER = T.mergeGeometries(parts.map((g) => {
+			g.deleteAttribute('uv');
+
+			return g;
+		}));
+		const mid = new T.SphereGeometry(0.03, 6, 4).toNonIndexed();
+		mid.deleteAttribute('uv');
+		mid.translate(0, 0.115, 0);
+		// the middle stays yellow: bake it as a second geometry group via vertex colours
+		const all = T.mergeGeometries([FLOWER, mid]);
+		const n = all.attributes.position.count;
+		const col = new Float32Array(n * 3).fill(1);
+		const start = FLOWER.attributes.position.count;
+		for (let i = start; i < n; i++) col.set([1, 0.85, 0.2], i * 3);
+		all.setAttribute('color', new T.BufferAttribute(col, 3));
+		FLOWER = all;
+		FLOWER.userData.shared = true;
+
+		return FLOWER;
+	}
+
+	// a tuft of grass: a few soft blades leaning out
+	let TUFT = null;
+
+	function tuftGeo() {
+		if (TUFT) return TUFT;
+		const parts = [];
+		for (let i = 0; i < 5; i++) {
+			const a = (i / 5) * TAU;
+			const b = new T.ConeGeometry(0.035, 0.26 - (i % 2) * 0.06, 4);
+			b.translate(0, 0.12, 0);
+			b.rotateZ(Math.cos(a) * 0.35);
+			b.rotateX(Math.sin(a) * 0.35);
+			b.translate(Math.cos(a) * 0.03, 0, Math.sin(a) * 0.03);
+			const nb = b.toNonIndexed();
+			nb.deleteAttribute('uv');
+			parts.push(nb);
+		}
+		TUFT = T.mergeGeometries(parts);
+		TUFT.computeVertexNormals();
+		TUFT.userData.shared = true;
+
+		return TUFT;
+	}
+
+	// scenery never moves: merge every mesh that shares a material into one, so the whole backdrop costs a few draw calls
+	function bake(src) {
+		src.updateMatrixWorld(true);
+		const inv = new T.Matrix4().copy(src.matrixWorld).invert();
+		const byMat = new Map();
+		src.traverse((o) => {
+			if (!o.isMesh || o.isInstancedMesh) return;
+			const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+			['uv', 'uv1', 'uv2', 'color'].forEach((a) => g.deleteAttribute(a));
+			g.applyMatrix4(new T.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+			const key = o.material.uuid;
+			if (!byMat.has(key)) byMat.set(key, {mat: o.material, list: [], cast: false});
+			const e = byMat.get(key);
+			e.list.push(g);
+			e.cast = e.cast || o.castShadow;
+		});
+		const out = new T.Group();
+		byMat.forEach(({mat, list, cast}) => {
+			const m = new T.Mesh(T.mergeGeometries(list), mat);
+			m.castShadow = cast;
+			m.receiveShadow = false;
+			out.add(m);
+			list.forEach((g) => g.dispose());
+		});
+
+		return out;
+	}
+
+	// returns {group, tick(dt, t)}; L.stage is the radius of the play area
+	function world(theme, L) {
+		const look = LOOK[theme] || LOOK.meadow;
+		const group = new T.Group();
+		const decor = new T.Group(); // trees, palms, hills, the rainbow: merged into a few meshes at the end
+		const rnd = seeded(theme.length * 7 + 41);
+		const R = L.stage;
+		group.add(K.sky({top: look.sky[0], mid: look.sky[1], bottom: look.sky[2], radius: 120}));
+		// the ground: a wide disc fading into the sky at the horizon
+		const ground = new T.Mesh(new T.CircleGeometry(110, 64), new T.MeshStandardMaterial({color: '#ffffff', map: groundTex(theme, look.ground), roughness: 1}));
+		ground.rotation.x = -Math.PI / 2;
+		ground.receiveShadow = true;
+		group.add(ground);
+		// the party ring where everybody stands: a soft raised lawn with a dotted path round the middle
+		const pad = K.mesh(K.cylinder(R, R + 0.14, 0.1, 72), matte(look.ring, {rough: 0.95}), {pos: [0, 0.05, 0], receive: true, cast: false});
+		const edge = K.mesh(K.torus(R + 0.07, 0.07, 72), toy(look.edge, {rough: 0.6, coat: 0.2}), {pos: [0, 0.08, 0], rot: [Math.PI / 2, 0, 0], receive: true, cast: false});
+		const oval = L.oval || 1;
+		pad.scale.z = oval;
+		edge.scale.y = oval;
+		group.add(edge);
+		group.add(pad);
+		const ringR = R * 0.5;
+		const dm = new T.InstancedMesh(K.cylinder(0.055, 0.055, 0.02, 12), K.mat.basic('#ffffff', {opacity: 0.9}), 40);
+		const m4 = new T.Matrix4();
+		for (let i = 0; i < 40; i++) {
+			const a = (i / 40) * TAU;
+			m4.makeTranslation(Math.cos(a) * ringR, 0.11, Math.sin(a) * ringR * 0.8 * oval);
+			dm.setMatrixAt(i, m4);
+		}
+		group.add(dm);
+
+		// keep the area in front of the camera clear (things there would hide the game)
+		const avoidFront = (x, z) => (z > R * 0.55 && Math.abs(x) < R * 2.2) || (x * x) / (R * R) + (z * z) / (R * R * oval * oval) < 1.15;
+		const flowerColors = theme === 'rainbow' ? ['#ffffff', '#ff9ec7', '#c9a7ff', '#ffd23f'] : theme === 'beach' ? ['#f2c779', '#fff3d6', '#ffb07a'] : ['#ffffff', '#ffe14d', '#ff9ec7', '#c9a7ff'];
+		if (theme === 'beach') {
+			// the sea at the back, little white waves, shells and starfish on the sand
+			const sea = new T.Mesh(new T.PlaneGeometry(240, 80), toy('#1fa3e6', {rough: 0.15, coat: 1}));
+			sea.rotation.x = -Math.PI / 2;
+			sea.position.set(0, 0.02, -R - 46);
+			group.add(sea);
+			const foam = new T.Mesh(new T.PlaneGeometry(240, 1.2), K.mat.basic('#ffffff', {opacity: 0.85}));
+			foam.rotation.x = -Math.PI / 2;
+			foam.position.set(0, 0.03, -R - 6);
+			group.add(foam);
+			scatter(group, K.sphere(8), toy('#ffffff', {rough: 0.6}), 160, rnd, {rMin: R + 0.5, rMax: 18, scale: [0.04, 0.09], y: 0.01, colors: flowerColors, avoid: avoidFront});
+			[[-1, -0.6], [1, -0.4], [-1.2, 0.5], [1.3, 0.7]].forEach(([sx, sz], i) => {
+				const p = tree('palm', 1.2 + rnd() * 0.4);
+				p.position.set(sx * (R + 2.8 + rnd() * 2), 0, sz * (R + 1));
+				p.rotation.y = rnd() * TAU;
+				decor.add(p);
+			});
+			// a beach umbrella and ball
+			const umb = new T.Group();
+			umb.add(K.mesh(K.cylinder(0.04, 0.04, 2, 8), toy('#ffffff'), {pos: [0, 1, 0]}));
+			const canopy = K.mesh(new T.ConeGeometry(1.2, 0.5, 12, 1, true), toy('#ff5d73', {rough: 0.5, side: T.DoubleSide}), {pos: [0, 2, 0]});
+			umb.add(canopy);
+			umb.position.set(-R - 3, 0, -R - 1.5);
+			decor.add(umb);
+			const ball = K.mesh(K.sphere(24), toy('#ffffff', {rough: 0.3, coat: 1}), {pos: [R + 2.6, 0.35, -R * 0.6], scale: 0.35, ink: 0.015});
+			decor.add(ball);
+		} else {
+			// flowers and grass tufts everywhere outside the ring
+			scatter(group, flowerGeo(), new T.MeshStandardMaterial({vertexColors: true, roughness: 0.6}), theme === 'forest' ? 110 : 170, rnd, {rMin: R + 0.35, rMax: 18, scale: [0.8, 1.4], y: 0, colors: flowerColors, avoid: avoidFront});
+			scatter(group, tuftGeo(), matte(theme === 'rainbow' ? '#79cf62' : theme === 'forest' ? '#3f9e39' : '#4fae3c'), 300, rnd, {rMin: R + 0.25, rMax: 18, scale: [0.7, 1.4], y: 0, avoid: avoidFront});
+			const kinds = theme === 'forest' ? ['round', 'pine', 'pine', 'round', 'mushroom', 'bush'] : theme === 'rainbow' ? ['lolly', 'lolly', 'bush'] : ['round', 'bush', 'round', 'bush'];
+			const leaf = theme === 'forest' ? ['#3fae55', '#4cc062', '#2f9e44'] : theme === 'rainbow' ? ['#ff7eb6', '#9b7bff', '#ffb74d', '#4dc3ff'] : ['#4cc062', '#5ccf6d', '#62d277'];
+			const spots = [];
+			const count = theme === 'forest' ? 26 : 18;
+			for (let i = 0; i < count * 3 && spots.length < count; i++) {
+				const a = Math.PI + rnd() * Math.PI + (rnd() < 0.3 ? rnd() * 1.2 - 0.6 : 0); // mostly behind and to the sides
+				const r = R + 2.2 + rnd() * 9;
+				const x = Math.cos(a) * r * 1.25;
+				const z = Math.sin(a) * r * 0.9 - 0.5;
+				if (avoidFront(x, z) || spots.some((s) => Math.hypot(s.x - x, s.z - z) < 1.8)) continue;
+				spots.push({x, z});
+			}
+			spots.forEach((s, i) => {
+				const kind = kinds[i % kinds.length];
+				const t = tree(kind, 0.8 + rnd() * 0.6, leaf[i % leaf.length]);
+				t.position.set(s.x, 0, s.z);
+				t.rotation.y = rnd() * TAU;
+				decor.add(t);
+			});
+			if (theme === 'rainbow') {
+				const rc = ['#ff6b8b', '#ffa94d', '#ffe066', '#7ed957', '#4dc3ff', '#9b7bff'];
+				const arch = new T.Group();
+				rc.forEach((col, i) => arch.add(K.mesh(new T.TorusGeometry(9 - i * 0.42, 0.21, 10, 64, Math.PI), toy(col, {rough: 0.4, coat: 0.5}), {cast: false})));
+				arch.position.set(0, 0, -R - 9);
+				decor.add(arch);
+			}
+			// soft hills on the horizon
+			[[-18, -26, 9, '#7fd35c'], [6, -30, 12, '#8be06a'], [26, -24, 8, '#74cc58'], [-36, -14, 10, '#86d867'], [38, -10, 9, '#7fd35c']].forEach(([x, z, r, col]) => {
+				const h = K.mesh(K.sphere(20), matte(theme === 'rainbow' ? ['#ffc2e0', '#a6ecc8', '#c9b6ff'][Math.abs(Math.round(x)) % 3] : col, {rough: 1}), {pos: [x, -r * 0.45, z], scale: [r, r * 0.55, r * 0.8], cast: false});
+				decor.add(h);
+			});
+		}
+		group.add(bake(decor));
+		K.dispose(decor);
+
+		// butterflies (or, at the beach, little seagull-white ones) looping lazily round the party
+		const flies = [];
+		const wingCols = theme === 'beach' ? ['#ffffff', '#bfefff'] : ['#ff9ec7', '#ffd23f', '#9b7bff', '#6ccbff', '#ff9417'];
+		for (let i = 0; i < 5; i++) {
+			const fly = new T.Group();
+			const wm = toy(wingCols[i % wingCols.length], {rough: 0.5, side: T.DoubleSide});
+			const wings = [-1, 1].map((sd) => {
+				const piv = new T.Group();
+				const w = new T.Mesh(K.sphere(12), wm);
+				w.scale.set(0.11, 0.012, 0.09);
+				w.position.x = sd * 0.1;
+				piv.add(w);
+				fly.add(piv);
+
+				return piv;
+			});
+			fly.add(K.mesh(K.capsule(0.018, 0.08, 6), K.mat.toy('#3d3557'), {rot: [Math.PI / 2, 0, 0], cast: false}));
+			fly.userData = {wings, a: rnd() * Math.PI * 2, r: R + 1.2 + rnd() * 3, h: 0.7 + rnd() * 1.2, sp: 0.18 + rnd() * 0.16, ph: rnd() * 10};
+			group.add(fly);
+			flies.push(fly);
+		}
+
+		// clouds drifting across the sky
+		const clouds = [];
+		for (let i = 0; i < 5; i++) {
+			const c = cloud(1 + rnd());
+			c.position.set(-30 + i * 14 + rnd() * 6, 9 + rnd() * 5, -26 - rnd() * 12);
+			group.add(c);
+			clouds.push(c);
+		}
+
+		return {
+			group, look,
+			tick(dt) {
+				if (K.reducedMotion) return;
+				const now = performance.now() / 1000;
+				flies.forEach((f) => {
+					const u = f.userData;
+					u.a += dt * u.sp;
+					const x = Math.cos(u.a) * u.r;
+					const z = Math.sin(u.a * 1.3) * u.r * 0.7 - 0.5;
+					const y = u.h + Math.sin(now * 2.2 + u.ph) * 0.25;
+					f.lookAt(x, y, z);
+					f.position.set(x, y, z);
+					const flap = Math.sin(now * 22 + u.ph) * 0.9;
+					f.userData.wings[0].rotation.z = flap;
+					f.userData.wings[1].rotation.z = -flap;
+				});
+				clouds.forEach((c, i) => {
+					c.position.x += dt * (0.4 + i * 0.07);
+					if (c.position.x > 42) c.position.x = -42;
+				});
+			}
+		};
+	}
+
+	/* ---------- a still 3D picture of a buddy cheering, for the awards card ---------- */
+	let PR = null;
+	const portraits = {};
+
+	function portrait(name, color) {
+		const key = `${name}|${color}`;
+		if (portraits[key]) return portraits[key];
+		try {
+			if (!PR) {
+				const r = new T.WebGLRenderer({antialias: true, alpha: true, preserveDrawingBuffer: true});
+				r.setPixelRatio(2);
+				r.setSize(160, 220);
+				r.outputColorSpace = T.SRGBColorSpace;
+				r.toneMapping = T.NeutralToneMapping;
+				const scene = new T.Scene();
+				const pm = new T.PMREMGenerator(r);
+				scene.environment = pm.fromScene(new T.RoomEnvironment(), 0.04).texture;
+				scene.environmentIntensity = 0.6;
+				scene.add(new T.HemisphereLight('#ffffff', '#9a8ab0', 1.4));
+				const d = new T.DirectionalLight('#fff3dc', 2.2);
+				d.position.set(-2, 4, 5);
+				scene.add(d);
+				const cam = new T.PerspectiveCamera(30, 160 / 220, 0.1, 50);
+				cam.position.set(0, 1.0, 4.2);
+				cam.lookAt(0, 0.78, 0);
+				PR = {r, scene, cam};
+			}
+			const rig = buddy(name);
+			rig.scarf.visible = true;
+			rig.scarfMat.color.set(color);
+			// hooray: arms up, happy eyes, open mouth
+			rig.arms.forEach((a, i) => a.quaternion.setFromUnitVectors(new T.Vector3(0, -1, 0), new T.Vector3(i ? 0.55 : -0.55, 1, 0.15).normalize()));
+			rig.eyes.forEach((e) => {
+				e.open.visible = false;
+				e.happy.visible = true;
+			});
+			setMouth(rig, 'open');
+			if (rig.beakBot) rig.beakBot.rotation.x += 0.35;
+			rig.root.rotation.y = -0.25;
+			PR.scene.add(rig.root);
+			PR.r.render(PR.scene, PR.cam);
+			portraits[key] = PR.r.domElement.toDataURL('image/png');
+			PR.scene.remove(rig.root);
+			K.dispose(rig.root);
+		} catch (err) {
+			portraits[key] = '';
+		}
+
+		return portraits[key];
+	}
+
+	BP.Art = {chevronGeo, THEMES, CAST, SPECIES, BALLOONS, RIG, INK, num, lighten, darken, buddy, setMouth, balloon, bomb, podium, recolorPodium, prankButton, shieldBubble, wear, warnSprite, powSprite, popCounter, world, portrait, mouthTexture};
 })();

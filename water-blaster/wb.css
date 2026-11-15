@@ -1,6 +1,6 @@
 /* ==========================================================
    Water Blaster Arena: the screens around the game.
-   The live arena (Phaser canvas) is always behind; menus are frosted cards over it, in the same family as
+   The live 3D arena (Three.js canvas) is always behind; menus are frosted cards over it, in the same family as
    Monkey Mischief, Find the Ball and Memory Match (Fredoka / Baloo Bhaijaan 2, glass, chunky buttons),
    tinted for a summer pool: deep navy ink, pool blues, a sunny float-yellow for "go".
    ========================================================== */
@@ -14,7 +14,7 @@
 	--pool-deep: #1f86d6;
 	--pool-dark: #0f6aa8;
 	--foam: #f2fbff;
-	--glass: rgba(242, 251, 255, 0.82);
+	--glass: rgba(242, 251, 255, 0.93);
 	--glass-edge: rgba(255, 255, 255, 0.92);
 	--shadow: 0 12px 32px rgba(10, 50, 90, 0.22);
 	--shadow-lg: 0 24px 60px rgba(10, 50, 90, 0.3);
@@ -62,13 +62,12 @@ body.at-start #stage::after, body.at-setup #stage::after, body.at-pick #stage::a
 	pointer-events: none;
 }
 
-/* ---------- frosted surfaces ---------- */
+/* ---------- frosted surfaces ----------
+   (no backdrop blur: blurring the live 3D behind every button made the GPU redo it each frame; the near-opaque glass reads the same) */
 .round-btn, .pill-btn, .card, .setup-card {
 	background: var(--glass);
 	border: 1.5px solid var(--glass-edge);
 	box-shadow: var(--shadow);
-	-webkit-backdrop-filter: blur(18px) saturate(1.3);
-	backdrop-filter: blur(18px) saturate(1.3);
 }
 
 /* line icons: one stroke weight everywhere; .f parts are filled */
@@ -468,6 +467,90 @@ html[dir='rtl'] .res { padding: 6px 10px 6px 18px; }
 	transition: --f 1s linear;
 }
 
+
+/* ---------- the in-game HUD, pinned to the 3D arena (hud.js moves every piece every frame) ---------- */
+#hud3 { --u: 1; position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; font-weight: 800; }
+#hud3[hidden] { display: none; }
+#hud3 > * { position: absolute; left: 0; top: 0; will-change: transform; }
+
+/* each player's corner: their face in a ring that fills with water, the wet %, the stars they have won */
+.cb { --tone: #3ec5ff; --side: 1; width: 0; height: 0; }
+.cb > * { position: absolute; }
+.cb[data-tone='orange'] { --tone: #ffa53d; }
+.cb[data-tone='red'] { --tone: #ff4757; }
+.cb[data-tone='out'] { --tone: #7fb8d0; }
+.cb-face { left: calc(-56px * var(--u)); top: calc(-56px * var(--u)); width: calc(112px * var(--u)); height: calc(112px * var(--u)); filter: drop-shadow(0 calc(6px * var(--u)) calc(8px * var(--u)) rgba(10, 50, 90, 0.35)); }
+.cb-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.cb-ring .bg { fill: #fff; stroke: var(--ink); stroke-width: 5; }
+.cb.out .cb-ring .bg { fill: #bfe6f5; }
+.cb-ring .track { fill: none; stroke: #d6eef7; stroke-width: 12; }
+.cb-ring .fill { fill: none; stroke: var(--tone); stroke-width: 12; stroke-linecap: round; transition: stroke-dasharray 0.15s linear; }
+.cb-ring .edge { fill: none; stroke: var(--c); stroke-width: 4; }
+.cb-img { position: absolute; left: 17%; top: 17%; width: 66%; height: 66%; object-fit: contain; border-radius: 50%; }
+.cb-img.bot { left: 6%; top: 2%; width: 88%; height: 88%; border-radius: 0; }
+.cb.out .cb-img { opacity: 0.55; }
+.cb[data-tone='red'] .cb-face::after { content: ''; position: absolute; inset: -8%; border-radius: 50%; border: calc(4px * var(--u)) solid #ff4757; animation: crit 0.35s ease-in-out infinite alternate; }
+.cb-swim { position: absolute; left: -4%; right: -4%; bottom: 2%; display: none; }
+.cb-swim svg { width: 100%; height: auto; }
+.cb.out .cb-swim { display: block; animation: bob 1.6s ease-in-out infinite; }
+.cb-pct { left: calc(var(--side) * 100px * var(--u)); top: calc(-22px * var(--u)); transform: translate(-50%, -50%); min-width: calc(92px * var(--u)); padding: calc(4px * var(--u)) calc(14px * var(--u)); border-radius: 999px; background: var(--tone); border: calc(3px * var(--u)) solid var(--ink); color: #fff; font-size: calc(28px * var(--u)); line-height: 1.1; text-align: center; font-variant-numeric: tabular-nums; -webkit-text-stroke: calc(5px * var(--u)) var(--ink); paint-order: stroke fill; box-shadow: 0 calc(5px * var(--u)) 0 rgba(10, 50, 90, 0.25); }
+.cb[data-tone='red'] .cb-pct { animation: crit 0.35s ease-in-out infinite alternate; }
+.cb-stars { left: calc(var(--side) * 100px * var(--u)); top: calc(26px * var(--u)); transform: translate(-50%, -50%); display: flex; gap: calc(2px * var(--u)); min-height: calc(30px * var(--u)); align-items: center; color: #fff; font-size: calc(22px * var(--u)); -webkit-text-stroke: calc(4px * var(--u)) var(--ink); paint-order: stroke fill; }
+.cb-stars svg { width: calc(30px * var(--u)); height: calc(30px * var(--u)); fill: var(--sun); stroke: var(--ink); stroke-width: 1.8; stroke-linejoin: round; filter: drop-shadow(0 2px 2px rgba(10, 50, 90, 0.3)); }
+.cb-stars i { font-style: normal; }
+.cb-check { left: 0; top: 0; width: calc(84px * var(--u)); height: calc(84px * var(--u)); margin: calc(-42px * var(--u)) 0 0 calc(-42px * var(--u)); transform: scale(0); transition: transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.cb-check.on { transform: scale(1); }
+.cb-check svg { width: 100%; height: 100%; filter: drop-shadow(0 4px 6px rgba(10, 50, 90, 0.35)); }
+.cb-check circle { fill: #34c759; stroke: var(--ink); stroke-width: 3.5; }
+.cb-check path { fill: none; stroke: #fff; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+
+@keyframes crit { to { scale: 1.08; } }
+@keyframes bob { 50% { transform: translateY(-4px) rotate(-2deg); } }
+
+/* over the pool: the round, and who is still dry */
+.hud-round { display: flex; align-items: center; gap: calc(6px * var(--u)); padding: calc(6px * var(--u)) calc(16px * var(--u)); border-radius: 999px; background: rgba(255, 255, 255, 0.96); border: calc(3.5px * var(--u)) solid var(--ink); box-shadow: 0 calc(6px * var(--u)) 0 rgba(10, 50, 90, 0.2); white-space: nowrap; }
+.hud-round b { color: var(--pool-deep); font-size: calc(24px * var(--u)); margin-inline-end: calc(6px * var(--u)); }
+.hud-round img { width: calc(36px * var(--u)); height: calc(36px * var(--u)); object-fit: contain; transition: opacity 0.3s, transform 0.3s; }
+.hud-round img.bot { width: calc(44px * var(--u)); height: calc(44px * var(--u)); margin: calc(-6px * var(--u)) 0 0; }
+.hud-round img.gone { opacity: 0.25; transform: scale(0.8); }
+
+/* under the pool: the current surprise, with a timer ring */
+.hud-ev { width: calc(80px * var(--u)); height: calc(80px * var(--u)); display: none; filter: drop-shadow(0 calc(5px * var(--u)) calc(6px * var(--u)) rgba(10, 50, 90, 0.3)); }
+.hud-ev.on { display: block; }
+.hud-ev svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.hud-ev .track { fill: #fff; stroke: #d6eef7; stroke-width: 7; }
+.hud-ev .fill { fill: none; stroke: #ff9417; stroke-width: 7; stroke-linecap: round; }
+.hud-ev img { position: absolute; inset: 20%; width: 60%; height: 60%; object-fit: contain; }
+
+/* announcement cards */
+.hud-card { display: flex; align-items: center; gap: calc(14px * var(--u)); max-width: 70vw; padding: calc(12px * var(--u)) calc(30px * var(--u)) calc(12px * var(--u)) calc(16px * var(--u)); border-radius: calc(34px * var(--u)); background: rgba(242, 251, 255, 0.97); border: calc(4px * var(--u)) solid var(--ink); box-shadow: 0 calc(10px * var(--u)) calc(24px * var(--u)) rgba(10, 50, 90, 0.3); opacity: 0; }
+html[dir='rtl'] .hud-card { padding: calc(12px * var(--u)) calc(16px * var(--u)) calc(12px * var(--u)) calc(30px * var(--u)); }
+.hud-card img { width: calc(64px * var(--u)); height: calc(64px * var(--u)); object-fit: contain; flex: none; }
+.hud-card img[hidden] { display: none; }
+.hud-card b { color: #fff; font-size: calc(44px * var(--u)); line-height: 1.15; -webkit-text-stroke: calc(9px * var(--u)) var(--ink); paint-order: stroke fill; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-card.show { animation: card 2.5s both; }
+.hud-card.show > * { animation: card-in 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+@keyframes card { 0% { opacity: 0; } 6% { opacity: 1; } 84% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes card-in { from { transform: scale(0.3); } }
+
+/* 3 · 2 · 1 · SPLASH */
+.hud-count { color: #fff; font-size: calc(140px * var(--u)); line-height: 1; -webkit-text-stroke: calc(22px * var(--u)) var(--ink); paint-order: stroke fill; text-shadow: 0 calc(10px * var(--u)) 0 rgba(10, 50, 90, 0.25); white-space: nowrap; }
+.hud-count.small { font-size: calc(100px * var(--u)); }
+.hud-count { animation: count 0.95s both; }
+@keyframes count { 0% { opacity: 0; scale: 0.2; } 30% { opacity: 1; scale: 1; } 65% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: 1.4; } }
+
+/* words over a splasher */
+.hud-shout, .hud-pop { white-space: nowrap; -webkit-text-stroke: calc(9px * var(--u)) var(--ink); paint-order: stroke fill; animation: pop-in 0.36s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.hud-shout { font-size: calc(52px * var(--u)); }
+.hud-pop { font-size: calc(34px * var(--u)); -webkit-text-stroke-width: calc(7px * var(--u)); }
+@keyframes pop-in { from { scale: 0.2; } }
+
+/* ready check: an arrow in the player's colour bouncing toward their water button */
+.hud-arrow { width: calc(64px * var(--u)); height: calc(44px * var(--u)); }
+.hud-arrow svg { width: 100%; height: 100%; fill: var(--c); stroke: var(--ink); stroke-width: 3.5; stroke-linejoin: round; filter: drop-shadow(0 3px 3px rgba(10, 50, 90, 0.3)); }
+
+body.at-start #hud3, body.at-setup #hud3, body.at-pick #hud3 { display: none; }
+
 /* ---------- small and short screens ---------- */
 @media (max-height: 640px) {
 	.screen { padding-top: calc(74px + env(safe-area-inset-top, 0px)); }
@@ -492,5 +575,5 @@ html[dir='rtl'] .res { padding: 6px 10px 6px 18px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.troop img, .big-btn, .waves, .res.win .stars svg { animation: none !important; }
+	.troop img, .big-btn, .waves, .res.win .stars svg, .cb-swim, .cb-face::after, .cb-pct { animation: none !important; }
 }

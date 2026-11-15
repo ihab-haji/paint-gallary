@@ -17,8 +17,8 @@
 	const rand = (a, b) => a + Math.random() * (b - a);
 
 	class Events {
-		constructor(scene) {
-			this.scene = scene;
+		constructor(game) {
+			this.scene = game;
 			this.recent = [];
 		}
 
@@ -98,15 +98,15 @@
 		fake(main) {
 			const sc = this.scene;
 			sc.fx.flash(0.65, 260);
-			sc.fx.pow(main.x, main.y, 0.95);
-			sc.fx.burst('confetti', main.x, main.y, 24);
-			sc.fx.ring(main.x, main.y, 0xffffff, 2.6);
+			sc.fx.pow(main.pos, 0.95);
+			sc.fx.burst('confetti', main.pos, 50);
+			sc.fx.ring(main.pos, 0xffffff, 2.6);
 			sc.fx.shake(0.01, 240);
 			BP.Sound.sfx.fakeout();
 			main.kick(11);
 			sc.players.list.forEach((b) => {
 				b.setExpr('shock', 0.9);
-				b.jump(42, 0.42);
+				b.jump(0.2, 0.42);
 			});
 			sc.round.later(900, () => sc.players.list.forEach((b) => !b.obj && b.setExpr('laugh', 1.2)));
 			sc.score.fakeout();
@@ -128,14 +128,14 @@
 			main.sticky = BP.CONFIG[this.scene.cfg.speed].stickyTaps;
 			main.kick(8);
 			BP.Sound.sfx.squelch();
-			this.scene.fx.burst('goo', main.x, main.y, 12);
+			this.scene.fx.burst('goo', main.pos, 12);
 		}
 
 		reverse() {
 			const sc = this.scene;
 			sc.players.dir *= -1;
 			BP.Sound.sfx.swap();
-			sc.fx.ring(sc.L.center.x, sc.L.center.y + 40, 0xffd23f, 3.2, 600);
+			sc.fx.ring({x: 0, y: 0.1, z: 0}, 0xffd23f, 5, 0.6, true);
 			sc.spinArrows();
 		}
 

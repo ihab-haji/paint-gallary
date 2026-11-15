@@ -1,269 +1,222 @@
-/* Water Blaster Arena: what everyone sees around the play (the gameplay HUD).
+/* Water Blaster Arena: what everyone sees around the play (the gameplay HUD), as crisp page elements laid over
+   the 3D arena and pinned to it (every frame they follow where their spot in the arena is on screen).
    - Each corner: the player's face sticker inside a wetness ring that fills with water (blue, orange, red and
      shaking when nearly soaked), the wet % in a pill, and a star for every round they have won. A soaked player's
-     badge turns into a swim ring. Corners across the table are turned around, so everybody reads their own.
-   - The water button wears a ring that shows how much water is left; when it runs dry, an arrow over the
-     splasher points to the nearest tap.
-   - Over the pool: the round number, who is still dry (faces), and the current surprise with its timer.
+     badge wears a swim ring. Corners across the table are turned around, so everybody reads their own.
+   - The water button on each deck shows the water left as a ring around it (drawn in 3D by arena.js).
+   - Over the pool: the round number and who is still dry (faces); under it the current surprise and its timer.
    - Announcements as big cards (a second one faces the players at the top), the ready check and 3 · 2 · 1. */
 (function () {
 	'use strict';
 	const WB = (window.WB = window.WB || {});
-	const INK = 0x163552;
-	const line = (text) => (WB.Sound.state.lang === 'ar' ? `‫${text}‬` : text);
-	const font = () => (WB.Sound.state.lang === 'ar' ? '"Baloo Bhaijaan 2", Fredoka, sans-serif' : 'Fredoka, "Baloo Bhaijaan 2", sans-serif');
+	const T = window.THREE;
 	const num = (n) => (WB.Sound.state.lang === 'ar' ? Number(n).toLocaleString('ar-EG') : String(n));
+	const pct = (n) => `${num(n)}${WB.Sound.state.lang === 'ar' ? '٪' : '%'}`;
+	const el = (tag, cls, parent, html) => {
+		const e = document.createElement(tag);
+		if (cls) e.className = cls;
+		if (html) e.innerHTML = html;
+		if (parent) parent.appendChild(e);
+
+		return e;
+	};
+	const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.6 1.3 6.5L12 17.2l-5.9 3.2 1.3-6.5L2.5 9.3l6.6-.8z"/></svg>';
+	const CHECK = '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21"/><path d="M14 25l7 7 13-15"/></svg>';
+	const ARROW = '<svg viewBox="0 0 60 40" aria-hidden="true"><path d="M4 14h30V4l22 16-22 16V26H4z"/></svg>';
+	const SWIM = (c) => `<svg viewBox="0 0 120 44" aria-hidden="true"><ellipse cx="60" cy="22" rx="50" ry="15" fill="none" stroke="#163552" stroke-width="20"/><ellipse cx="60" cy="22" rx="50" ry="15" fill="none" stroke="${c}" stroke-width="13"/><ellipse cx="60" cy="22" rx="50" ry="15" fill="none" stroke="#fff" stroke-width="13" pathLength="100" stroke-dasharray="7 18"/></svg>`;
 
 	class Hud {
-		constructor(scene, L, fighters, k, Z, round) {
+		constructor(scene, L, fighters, round) {
 			this.scene = scene;
+			this.stage = scene.stage;
 			this.L = L;
-			this.k = k;
-			this.Z = Z;
 			this.fighters = fighters;
 			this.top = fighters.some((f) => f.top);
-			const txt = (size, extra = {}) =>
-				scene.add.text(0, 0, '', {fontFamily: font(), fontSize: `${size}px`, fontStyle: '800', color: '#ffffff', stroke: '#163552', strokeThickness: Math.round(size / 5), padding: {x: Math.round(size / 5), y: Math.round(size / 5)}, resolution: Z, ...extra}).setOrigin(0.5);
-			this.txt = txt;
+			const root = (this.root = document.getElementById('hud3'));
+			root.innerHTML = '';
+			root.hidden = false;
+			this.v = new T.Vector3();
 
 			// corners
 			this.corners = fighters.map((f) => {
 				const c = L.corners[f.slot];
-				const g = scene.add.graphics().setDepth(9500);
-				const faceKey = scene.textures.exists(`sticker-${f.player.id}`) ? `sticker-${f.player.id}` : 'bot-face';
-				const face = scene.add.image(c.avatar.x, c.avatar.y, faceKey).setDepth(9501);
-				const src = scene.textures.get(faceKey).getSourceImage();
-				face.setScale((faceKey === 'bot-face' ? 104 : 74) / Math.max(src.width, src.height));
-				if (faceKey === 'bot-face') face.setOrigin(0.5, 0.42);
-				if (c.top) face.setRotation(Math.PI);
-				const ring = scene.add.image(c.avatar.x, c.avatar.y, `float-${f.player.id}`).setScale(k * 0.9).setDepth(9502).setVisible(false);
-				const pillAt = c.at([128, 230]);
-				const pill = scene.add.graphics().setDepth(9502);
-				const pct = txt(32).setPosition(pillAt.x, pillAt.y).setDepth(9503).setRotation(c.top ? Math.PI : 0);
-				const stars = scene.add.container(0, 0).setDepth(9503);
-				const arrow = scene.add.image(0, 0, `arrow-${f.player.id}`).setScale(k * 0.9).setDepth(8700).setVisible(false);
+				const box = el('div', 'cb', root);
+				box.style.setProperty('--c', f.player.color);
+				// the % and the stars sit beside the face, on the side toward the middle of the table
+				box.style.setProperty('--side', String(c.top ? -c.sx : c.sx));
+				const face = el('div', 'cb-face', box, `<svg class="cb-ring" viewBox="0 0 120 120" aria-hidden="true"><circle class="bg" cx="60" cy="60" r="56"/><circle class="track" cx="60" cy="60" r="46"/><circle class="fill" cx="60" cy="60" r="46" pathLength="100" stroke-dasharray="0 100"/><circle class="edge" cx="60" cy="60" r="56"/></svg>`);
+				const img = el('img', 'cb-img', face);
+				img.alt = '';
+				img.src = !f.bot && WB.faces && WB.faces[f.player.id] && WB.faces[f.player.id].src ? WB.faces[f.player.id].src : WB.Art.icon('bot-face');
+				if (f.bot) img.classList.add('bot');
+				const swim = el('div', 'cb-swim', face, SWIM(f.player.color));
+				const pill = el('span', 'cb-pct', box);
+				const stars = el('span', 'cb-stars', box);
+				const check = el('div', 'cb-check', box, CHECK);
 
-				return {f, c, g, face, ring, pill, pct, pillAt, stars, arrow, shown: -1, wins: -1};
+				return {f, c, box, face, fill: face.querySelector('.fill'), swim, pill, stars, check, shown: -1, wins: -1, out: null, tone: ''};
 			});
 
-			// over the pool: round + who is still dry + the current surprise
-			const P = L.pool;
-			this.roundY = P.y - P.ry - 52;
-			this.roundBg = scene.add.graphics().setDepth(9400);
-			this.roundTxt = txt(26).setDepth(9401);
+			// over the pool: round + who is still dry
+			this.roundEl = el('div', 'hud-round', root);
+			this.roundTxt = el('b', '', this.roundEl);
 			this.roundFaces = fighters.map((f) => {
-				const key = scene.textures.exists(`sticker-${f.player.id}`) ? `sticker-${f.player.id}` : 'bot-face';
-				const img = scene.add.image(0, 0, key).setDepth(9402);
-				const src = scene.textures.get(key).getSourceImage();
-				img.setScale((key === 'bot-face' ? 46 : 34) / Math.max(src.width, src.height));
-				if (key === 'bot-face') img.setOrigin(0.5, 0.42);
+				const i = el('img', f.bot ? 'bot' : '', this.roundEl);
+				i.alt = '';
+				i.src = !f.bot && WB.faces && WB.faces[f.player.id] ? WB.faces[f.player.id].src : WB.Art.icon('bot-face');
 
-				return img;
+				return i;
 			});
 			this.round = round;
-			this.layoutRound();
-
-			this.evBg = scene.add.graphics().setDepth(9400);
-			this.evIcon = scene.add.image(P.x, P.y + P.ry + 56, 'bottle').setDepth(9401).setVisible(false);
+			this.roundTxt.textContent = WB.WORD('round').replace('{n}', num(round));
+			// under the pool: the current surprise
+			this.evEl = el('div', 'hud-ev', root, '<svg viewBox="0 0 80 80" aria-hidden="true"><circle class="track" cx="40" cy="40" r="33"/><circle class="fill" cx="40" cy="40" r="33" pathLength="100" stroke-dasharray="100 100"/></svg><img alt="">');
+			this.evFill = this.evEl.querySelector('.fill');
 			this.ev = null;
-
 			// announcement cards (one for the bottom, one turned around for the top)
 			this.cards = (this.top ? [false, true] : [false]).map((flip) => {
-				const y = flip ? 250 : L.H - 250;
-				const ct = scene.add.container(P.x, y).setDepth(9800).setVisible(false).setRotation(flip ? Math.PI : 0);
-				const bg = scene.add.graphics();
-				const ic = scene.add.image(0, 0, 'bottle').setScale(k);
-				const tx = txt(46);
-				ct.add([bg, ic, tx]);
+				const card = el('div', 'hud-card', root, '<img alt=""><b></b>');
 
-				return {ct, bg, ic, tx};
+				return {flip, card, img: card.querySelector('img'), txt: card.querySelector('b')};
 			});
+			this.ready = null;
+			this.layout();
 		}
 
-		layoutRound() {
-			const P = this.L.pool;
-			const s = this.scene;
-			const label = line(WB.WORD('round').replace('{n}', num(this.round)));
-			this.roundTxt.setFontFamily(font()).setText(label);
-			const alive = this.fighters.length;
-			const w = this.roundTxt.width + alive * 42 + 40;
-			const x0 = P.x - w / 2;
-			const y = this.roundY;
-			const g = this.roundBg;
-			g.clear();
-			g.fillStyle(0x000000, 0.18).fillRoundedRect(x0, y - 26 + 5, w, 52, 26);
-			g.fillStyle(0xffffff, 0.96).fillRoundedRect(x0, y - 26, w, 52, 26);
-			g.lineStyle(4, INK, 1).strokeRoundedRect(x0, y - 26, w, 52, 26);
-			const rtl = WB.Sound.state.lang === 'ar';
-			const tx = rtl ? x0 + w - 20 - this.roundTxt.width / 2 : x0 + 20 + this.roundTxt.width / 2;
-			this.roundTxt.setPosition(tx, y - 2).setColor('#1f86d6');
-			this.roundFaces.forEach((img, i) => {
-				const fx = rtl ? x0 + 30 + i * 42 : x0 + 20 + this.roundTxt.width + 22 + i * 42;
-				img.setPosition(fx, y);
+		// where a spot in the arena is on screen
+		at(x, y, h = 0) {
+			this.v.set(WB.wx(x), h / 100, WB.wz(y));
+
+			return this.stage.project(this.v);
+		}
+
+		// which way is "down" for someone sitting on this side (dy > 0: the bottom of the arena), as a CSS rotation
+		turn(x, y, dy) {
+			const a = this.at(x, y);
+			const b = this.at(x, y + dy * 100);
+
+			return Math.atan2(-(b.x - a.x), b.y - a.y);
+		}
+
+		layout() {
+			const st = this.stage;
+			const L = this.L;
+			// a tall screen (a phone held upright) shows the arena turned sideways: keep every word upright there
+			this.tall = st.h > st.w * 1.05;
+			// sizes follow how big the arena is on this screen
+			const ppu = st.pxPerUnit(new T.Vector3(0, 0, 0));
+			this.root.style.setProperty('--u', `${Math.max(0.55, Math.min(1.25, ppu / 72))}`);
+			this.corners.forEach((o) => {
+				const c = o.c;
+				o.rot = this.tall ? 0 : this.turn(c.cx, c.cy, c.top ? -1 : 1);
 			});
-			s.children.bringToTop(this.roundTxt);
+			this.cards.forEach((cd) => {
+				cd.rot = this.tall ? 0 : this.turn(L.W / 2, cd.flip ? 190 : L.H - 250, cd.flip ? -1 : 1);
+				cd.card.style.display = this.tall && cd.flip ? 'none' : '';
+			});
+			this.bottomRot = this.tall ? 0 : this.turn(L.W / 2, L.H / 2, 1);
+		}
+
+		place(node, p, rot = 0, extra = '') {
+			node.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%) rotate(${rot.toFixed(3)}rad)${extra}`;
 		}
 
 		/* ---------- every frame ---------- */
 		update(time) {
 			const s = this.scene;
+			const P = this.L.pool;
 			this.corners.forEach((o) => {
-				const {f, c, g} = o;
+				const {f, c} = o;
 				const w = Math.round(f.wet);
-				// the wetness ring round the face
 				const crit = f.wet >= 75 && !f.out;
 				const shake = crit ? Math.sin(time * 40) * 2 : 0;
-				const ax = c.avatar.x + shake;
-				const ay = c.avatar.y;
-				const col = f.wet < 50 ? 0x3ec5ff : f.wet < 75 ? 0xffa53d : 0xff4757;
-				g.clear();
-				g.fillStyle(0x000000, 0.18).fillCircle(ax, ay + 5, 54);
-				g.fillStyle(f.out ? 0xbfe6f5 : 0xffffff, 1).fillCircle(ax, ay, 54);
-				g.lineStyle(12, 0xd6eef7, 1).strokeCircle(ax, ay, 46);
-				if (w > 0) {
-					g.lineStyle(12, f.out ? 0x7fb8d0 : col, 1).beginPath();
-					const a0 = c.top ? Math.PI / 2 : -Math.PI / 2;
-					g.arc(ax, ay, 46, a0, a0 + (Math.PI * 2 * w) / 100);
-					g.strokePath();
+				this.place(o.box, this.at(c.avatar.x + shake, c.avatar.y, 12), o.rot);
+				const tone = f.out ? 'out' : f.wet < 50 ? 'blue' : f.wet < 75 ? 'orange' : 'red';
+				if (tone !== o.tone) {
+					o.tone = tone;
+					o.box.dataset.tone = tone;
 				}
-				g.lineStyle(4, f.color, 1).strokeCircle(ax, ay, 54);
-				g.lineStyle(3, INK, 1).strokeCircle(ax, ay, 57);
-				if (crit) g.lineStyle(4, 0xff4757, 0.4 + 0.6 * Math.abs(Math.sin(time * 9))).strokeCircle(ax, ay, 64);
-				o.face.setPosition(ax, ay).setAlpha(f.out ? 0.55 : 1);
-				o.ring.setVisible(f.out).setPosition(ax, ay + (c.top ? -26 : 26)).setRotation(c.top ? Math.PI : 0);
-				// the % pill
+				if (o.out !== f.out) {
+					o.out = f.out;
+					o.box.classList.toggle('out', f.out);
+				}
 				if (o.shown !== w) {
 					o.shown = w;
-					o.pct.setFontFamily(font()).setText(line(`${num(w)}${WB.Sound.state.lang === 'ar' ? '٪' : '%'}`));
-					const pw = Math.max(96, o.pct.width + 30);
-					const {x, y} = o.pillAt;
-					o.pill.clear();
-					o.pill.fillStyle(0x000000, 0.2).fillRoundedRect(x - pw / 2, y - 24 + 5, pw, 48, 24);
-					o.pill.fillStyle(f.out ? 0x7fb8d0 : col, 1).fillRoundedRect(x - pw / 2, y - 24, pw, 48, 24);
-					o.pill.lineStyle(3, INK, 1).strokeRoundedRect(x - pw / 2, y - 24, pw, 48, 24);
+					o.fill.setAttribute('stroke-dasharray', `${w} 100`);
+					o.pill.textContent = pct(w);
 				}
-				o.pct.setScale(crit ? 1 + Math.abs(Math.sin(time * 9)) * 0.1 : 1);
-				// stars for rounds won
 				if (o.wins !== f.wins) {
 					o.wins = f.wins;
-					o.stars.removeAll(true);
 					const n = Math.min(f.wins, 5);
-					for (let i = 0; i < n; i++) {
-						const p = c.at([30 + i * 34, 318]);
-						o.stars.add(s.add.image(p.x, p.y, 'star').setScale(this.k));
-					}
-					if (f.wins > 5) {
-						const p = c.at([30 + 5 * 34 + 12, 318]);
-						o.stars.add(this.txt(24).setText(`+${num(f.wins - 5)}`).setPosition(p.x, p.y).setRotation(c.top ? Math.PI : 0));
-					}
+					o.stars.innerHTML = STAR.repeat(n) + (f.wins > 5 ? `<i>+${num(f.wins - 5)}</i>` : '');
 				}
-				// the tank ring on the water button
-				const pad = s.input2 && s.input2.pads.find((p) => p.fighter === f);
-				if (pad) {
-					const tg = pad.tank;
-					const b = c.button;
+				// the ring of water left round the water button (3D, on the deck)
+				const deck = s.arena.decks[f.slot];
+				if (deck) {
 					const low = f.tank < 20;
-					tg.clear();
-					tg.lineStyle(14, INK, 1).strokeCircle(b.x, b.y, 72);
-					tg.lineStyle(9, 0xd6eef7, 1).strokeCircle(b.x, b.y, 72);
-					if (f.tank > 0.5) {
-						tg.lineStyle(9, low ? (Math.sin(time * 12) > 0 ? 0xff4757 : 0xffa53d) : 0x3ec5ff, 1).beginPath();
-						const a0 = c.top ? Math.PI / 2 : -Math.PI / 2;
-						tg.arc(b.x, b.y, 72, a0, a0 + (Math.PI * 2 * f.tank) / 100);
-						tg.strokePath();
-					}
-					pad.btn.setAlpha(f.out ? 0.35 : 1);
-					pad.btnIcon.setAlpha(f.out ? 0.35 : f.tank < 1 ? 0.5 + 0.5 * Math.abs(Math.sin(time * 6)) : 1);
-				}
-				// empty: an arrow over the splasher points to the nearest tap
-				const show = !f.out && f.tank < 12 && !f.bot && s.state === 'play';
-				o.arrow.setVisible(show);
-				if (show) {
-					const tap = this.L.taps.reduce((a, b) => (Math.hypot(a.x - f.x, a.y - f.y) < Math.hypot(b.x - f.x, b.y - f.y) ? a : b));
-					const a = Math.atan2(tap.y - f.y, tap.x - f.x);
-					const bounce = Math.sin(time * 8) * 8;
-					o.arrow.setPosition(f.x + Math.cos(a) * (70 + bounce), f.y - 60 + Math.sin(a) * (70 + bounce)).setRotation(a);
+					deck.tank.uniforms.frac.value = f.tank / 100;
+					deck.tank.uniforms.col.value.set(low ? (Math.sin(time * 12) > 0 ? '#ff4757' : '#ffa53d') : '#3ec5ff');
+					deck.tank.uniforms.alpha.value = f.out ? 0.4 : 1;
+					deck.icon.material.opacity = f.out ? 0.35 : f.tank < 1 ? 0.5 + 0.5 * Math.abs(Math.sin(time * 6)) : 1;
 				}
 			});
-			this.roundFaces.forEach((img, i) => img.setAlpha(this.fighters[i].out ? 0.25 : 1));
-			this.drawEvent(time);
+			this.place(this.roundEl, this.at(P.x, P.y - P.ry - 70, 10), this.bottomRot);
+			this.roundFaces.forEach((img, i) => img.classList.toggle('gone', this.fighters[i].out));
+			if (this.ev) {
+				const f = Math.max(0, 1 - (this.stage.time - this.ev.start) / this.ev.dur);
+				this.evFill.setAttribute('stroke-dasharray', `${(f * 100).toFixed(1)} 100`);
+				this.place(this.evEl, this.at(P.x, P.y + P.ry + 72, 10), this.bottomRot, ` translateY(${(Math.sin(time * 6) * 2).toFixed(1)}px)`);
+			}
+			if (this.ready) {
+				this.ready.forEach((r) => {
+					if (r.done) return;
+					const D = r.pad.deck;
+					const k = (time * 1.1) % 1;
+					D.ready.scale.setScalar(1 + k * 0.5);
+					D.ready.material.opacity = 1 - k;
+					const c = r.pad.corner;
+					const b = c.button;
+					const mx = b.x + (this.L.W / 2 - b.x) * 0.16;
+					const my = b.y + (this.L.H / 2 - b.y) * 0.3;
+					const bob = 0.5 + Math.sin(time * 7) * 0.5;
+					const pa = this.at(mx + (b.x - mx) * bob * 0.3, my + (b.y - my) * bob * 0.3, 30);
+					const pb = this.at(b.x, b.y, 10);
+					this.place(r.arrow, pa, Math.atan2(pb.y - pa.y, pb.x - pa.x));
+				});
+			}
+			this.floaters(time);
 		}
 
 		/* ---------- the current surprise ---------- */
 		event(key, icon, dur) {
-			this.ev = key ? {key, dur, start: this.scene.time.now / 1000} : null;
-			this.evIcon.setVisible(!!key);
-			if (key) {
-				this.evIcon.setTexture(icon);
-				const src = this.scene.textures.get(icon).getSourceImage();
-				this.evIcon.setScale(52 / Math.max(src.width, src.height));
-			} else {
-				this.evBg.clear();
-			}
-		}
-
-		drawEvent(time) {
-			if (!this.ev) return;
-			const P = this.L.pool;
-			const x = P.x;
-			const y = P.y + P.ry + 56;
-			const f = Math.max(0, 1 - (time - this.ev.start) / this.ev.dur);
-			const g = this.evBg;
-			g.clear();
-			g.fillStyle(0x000000, 0.18).fillCircle(x, y + 5, 40);
-			g.fillStyle(0xffffff, 1).fillCircle(x, y, 40);
-			g.lineStyle(7, 0xd6eef7, 1).strokeCircle(x, y, 33);
-			g.lineStyle(7, 0xff9417, 1).beginPath().arc(x, y, 33, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f).strokePath();
-			g.lineStyle(3, INK, 1).strokeCircle(x, y, 40);
-			this.evIcon.setPosition(x, y + Math.sin(time * 6) * 2);
+			this.ev = key ? {key, dur, start: this.stage.time} : null;
+			this.evEl.classList.toggle('on', !!key);
+			if (key) this.evEl.querySelector('img').src = WB.Art.icon(icon);
 		}
 
 		/* ---------- announcements ---------- */
 		announce(text, iconKey) {
-			const s = this.scene;
-			this.cards.forEach(({ct, bg, ic, tx}) => {
-				s.tweens.killTweensOf(ct);
-				tx.setFontFamily(font()).setFontSize(46).setText(line(text));
-				const room = Math.min(760, this.L.W - 640) - (iconKey ? 130 : 70);
-				if (tx.width > room) tx.setFontSize(Math.floor((46 * room) / tx.width));
-				const tw = tx.width;
-				const hasIcon = !!iconKey;
-				if (hasIcon) {
-					ic.setTexture(iconKey).setVisible(true);
-					const src = s.textures.get(iconKey).getSourceImage();
-					ic.setScale(64 / Math.max(src.width, src.height));
-				} else {
-					ic.setVisible(false);
-				}
-				const w = tw + (hasIcon ? 130 : 70);
-				const h = 96;
-				bg.clear();
-				bg.fillStyle(0x000000, 0.22).fillRoundedRect(-w / 2, -h / 2 + 8, w, h, 34);
-				bg.fillStyle(0xf2fbff, 0.97).fillRoundedRect(-w / 2, -h / 2, w, h, 34);
-				bg.lineStyle(5, INK, 1).strokeRoundedRect(-w / 2, -h / 2, w, h, 34);
-				const rtl = WB.Sound.state.lang === 'ar';
-				ic.setPosition((rtl ? 1 : -1) * (w / 2 - 54), 0);
-				tx.setPosition(hasIcon ? (rtl ? -32 : 32) : 0, -3).setColor('#ffffff');
-				ct.setVisible(true).setScale(0.3).setAlpha(1);
-				s.tweens.add({targets: ct, scale: 1, duration: 420, ease: 'Back.easeOut'});
-				s.tweens.add({targets: ct, alpha: 0, scale: 0.85, delay: 2100, duration: 380, ease: 'Quad.easeIn', onComplete: () => ct.setVisible(false)});
+			const L = this.L;
+			this.cards.forEach((cd) => {
+				cd.txt.textContent = text;
+				cd.img.hidden = !iconKey;
+				if (iconKey) cd.img.src = WB.Art.icon(iconKey);
+				const p = this.tall ? {x: this.stage.w / 2, y: this.stage.h * 0.62} : this.at(L.W / 2, cd.flip ? 190 : L.H - 250, 20);
+				this.place(cd.card, p, cd.rot);
+				cd.card.classList.remove('show');
+				void cd.card.offsetWidth;
+				cd.card.classList.add('show');
 			});
 		}
 
 		/* ---------- ready check ---------- */
 		showReady(pads) {
-			const s = this.scene;
 			this.ready = pads.map((p) => {
-				const c = p.corner;
-				const ring = s.add.image(c.button.x, c.button.y, `ring-${p.fighter.player.id}`).setScale(this.k * 1.2).setDepth(9004);
-				s.tweens.add({targets: ring, scale: this.k * 1.6, alpha: {from: 1, to: 0}, duration: 900, repeat: -1});
-				const a = Math.atan2(c.button.y - c.cy, c.button.x - c.cx);
-				const ox = Math.cos(a);
-				const oy = Math.sin(a);
-				const arrow = s.add.image(c.button.x + ox * 122, c.button.y + oy * 122, `arrow-${p.fighter.player.id}`).setScale(this.k).setDepth(9004).setRotation(a + Math.PI);
-				s.tweens.add({targets: arrow, x: arrow.x - ox * 26, y: arrow.y - oy * 26, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut'});
+				const arrow = el('div', 'hud-arrow', this.root, ARROW);
+				arrow.style.setProperty('--c', p.fighter.player.color);
+				if (p.deck) p.deck.ready.visible = true;
 
-				return {pad: p, ring, arrow, done: false, check: null};
+				return {pad: p, arrow, done: false};
 			});
 		}
 
@@ -271,14 +224,10 @@
 			const r = this.ready && this.ready.find((q) => q.pad.slot === slot);
 			if (!r || r.done) return false;
 			r.done = true;
-			const s = this.scene;
-			s.tweens.killTweensOf([r.ring, r.arrow]);
-			r.ring.destroy();
-			r.arrow.destroy();
-			const c = r.pad.corner;
-			const check = this.txt(64).setText('✓').setPosition(c.avatar.x, c.avatar.y).setDepth(9600).setColor('#34c759').setScale(0);
-			s.tweens.add({targets: check, scale: 1, duration: 380, ease: 'Back.easeOut'});
-			r.check = check;
+			r.arrow.remove();
+			if (r.pad.deck) r.pad.deck.ready.visible = false;
+			const o = this.corners.find((q) => q.f.slot === slot);
+			if (o) o.check.classList.add('on');
 
 			return true;
 		}
@@ -290,32 +239,62 @@
 		hideReady() {
 			if (!this.ready) return;
 			this.ready.forEach((r) => {
-				this.scene.tweens.killTweensOf([r.ring, r.arrow]);
-				if (!r.done) {
-					r.ring.destroy();
-					r.arrow.destroy();
-				}
-				if (r.check) this.scene.tweens.add({targets: r.check, alpha: 0, duration: 300, onComplete: () => r.check.destroy()});
+				r.arrow.remove();
+				if (r.pad.deck) r.pad.deck.ready.visible = false;
 			});
+			this.corners.forEach((o) => o.check.classList.remove('on'));
 			this.ready = null;
 		}
 
 		/* ---------- 3 · 2 · 1 · SPLASH ---------- */
 		countdown(text) {
 			const P = this.L.pool;
-			(this.top ? [false, true] : [false]).forEach((flip) => {
-				const t = this.txt(130).setText(line(text)).setPosition(P.x, flip ? P.y - 34 : P.y + 34).setDepth(9900).setRotation(flip ? Math.PI : 0).setScale(0.2);
-				if (this.top) t.setFontSize(96);
-				this.scene.tweens.add({targets: t, scale: 1, duration: 300, ease: 'Back.easeOut'});
-				this.scene.tweens.add({targets: t, alpha: 0, scale: 1.4, delay: 600, duration: 300, onComplete: () => t.destroy()});
+			(this.top && !this.tall ? [false, true] : [false]).forEach((flip) => {
+				const t = el('div', `hud-count${this.top ? ' small' : ''}`, this.root);
+				t.textContent = text;
+				this.place(t, this.at(P.x, flip ? P.y - 40 : P.y + 40, 20), flip ? this.bottomRot + Math.PI : this.bottomRot);
+				setTimeout(() => t.remove(), 950);
 			});
 		}
 
 		// a big word over a splasher (TOTALLY SOAKED!), facing whoever sits on that side
 		shout(f, text, color = '#ffffff') {
-			const t = this.txt(54).setText(line(text)).setPosition(f.x, f.y - 210).setDepth(9700).setColor(color).setRotation(f.top ? Math.PI : 0).setScale(0.2);
-			this.scene.tweens.add({targets: t, scale: 1, angle: f.top ? 180 + 4 : -4, duration: 360, ease: 'Back.easeOut'});
-			this.scene.tweens.add({targets: t, y: t.y - 40, alpha: 0, delay: 1500, duration: 500, onComplete: () => t.destroy()});
+			this.float(f, text, color, 'hud-shout', 2.1, 230);
+		}
+
+		// a small word over a splasher (+55, 100%)
+		pop(f, text, color = '#ffffff') {
+			this.float(f, text, color, 'hud-pop', 1.4, 200);
+		}
+
+		float(f, text, color, cls, life, h) {
+			const t = el('div', cls, this.root);
+			t.textContent = text;
+			t.style.color = color;
+			this.floating = this.floating || [];
+			this.floating.push({t, f, x: f.x, y: f.y, h, born: this.stage.time, life, rot: this.tall ? 0 : this.turn(f.x, f.y, f.top ? -1 : 1)});
+		}
+
+		floaters() {
+			if (!this.floating || !this.floating.length) return;
+			const now = this.stage.time;
+			this.floating = this.floating.filter((o) => {
+				const age = now - o.born;
+				if (age > o.life) {
+					o.t.remove();
+
+					return false;
+				}
+				const rise = age > o.life - 0.5 ? (age - (o.life - 0.5)) * 80 : 0;
+				this.place(o.t, this.at(o.x, o.y, o.h + rise), o.rot);
+
+				return true;
+			});
+		}
+
+		destroy() {
+			this.root.innerHTML = '';
+			this.floating = [];
 		}
 	}
 

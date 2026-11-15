@@ -2,7 +2,7 @@
    - The first time it opens online, it saves the whole app: pages, code, every picture, your photos and the fonts.
    - Pages, code and styles: always try the newest version first, fall back to the saved copy when offline.
    - Pictures and fonts: use the saved copy (they rarely change). */
-const CACHE = 'paint-studio-memory-cards-01';
+const CACHE = 'paint-studio-hero-brawl-01';
 const CORE = ['./', 'index.html', 'style.css', 'magic.js', 'app.js', 'images.js', 'images-list.js', 'manifest.webmanifest',
 	'assets/album.svg', 'assets/board.svg', 'assets/coloring.svg', 'assets/level2.svg', 'assets/blockmath.svg', 'block-math/index.html', 'block-math/vendor/three.min.js',
 	'assets/cupball.svg', 'cup-ball/index.html', 'cup-ball/cup-ball.css', 'cup-ball/cup-ball.js', 'cup-ball/words.js', 'cup-ball/audio/ar/index.js', 'cup-ball/audio/en/index.js',
@@ -10,9 +10,16 @@ const CORE = ['./', 'index.html', 'style.css', 'magic.js', 'app.js', 'images.js'
 	'assets/monkey.svg', 'assets/vendor/phaser.min.js', 'monkey-mischief/index.html', 'monkey-mischief/mm.css', 'monkey-mischief/words.js',
 	'monkey-mischief/audio/ar/index.js', 'monkey-mischief/audio/en/index.js',
 	'assets/water.svg', 'water-blaster/index.html', 'water-blaster/wb.css', 'water-blaster/words.js', 'water-blaster/audio/ar/index.js', 'water-blaster/audio/en/index.js',
-	...['sound', 'art', 'layout', 'fx', 'input', 'fighter', 'water', 'pickups', 'events', 'bot', 'hud', 'scene', 'main'].map((f) => `water-blaster/js/${f}.js`),
+	...['sound', 'art', 'layout', 'models', 'arena', 'fx', 'input', 'fighter', 'water', 'pickups', 'events', 'bot', 'hud', 'scene', 'main'].map((f) => `water-blaster/js/${f}.js`),
 	'assets/balloon.webp', 'balloon-panic/index.html', 'balloon-panic/bp.css', 'balloon-panic/words.js', 'balloon-panic/audio/ar/index.js', 'balloon-panic/audio/en/index.js',
 	...['config', 'audio', 'art', 'layout', 'effects', 'players', 'hot', 'balloon', 'bomb', 'pass', 'input', 'explosion', 'events', 'score', 'round', 'scene', 'main'].map((f) => `balloon-panic/js/${f}.js`),
+	'assets/freeze.webp', 'assets/vendor/three.min.js', 'assets/three-kit/kit.js',
+	'red-light/index.html', 'red-light/rl.css', 'red-light/words.js', 'red-light/audio/ar/index.js', 'red-light/audio/en/index.js',
+	...['sound', 'referee', 'bots', 'runner', 'tilly', 'arena', 'hud', 'race', 'main'].map((f) => `red-light/js/${f}.js`),
+	'assets/bricks.webp', 'brick-builder/index.html', 'brick-builder/bb.css', 'brick-builder/words.js', 'brick-builder/audio/ar/index.js', 'brick-builder/audio/en/index.js',
+	...['sound', 'bricks', 'models', 'scene', 'play', 'main'].map((f) => `brick-builder/js/${f}.js`),
+	'assets/brawl.webp', 'hero-brawl/index.html', 'hero-brawl/hb.css', 'hero-brawl/words.js', 'hero-brawl/img/little.jpg', 'hero-brawl/img/big.jpg', 'hero-brawl/img/hulk.webp', 'hero-brawl/audio/ar/index.js', 'hero-brawl/audio/en/index.js',
+	...['sound', 'forge', 'kids', 'giant', 'poses', 'arena', 'fx', 'fight', 'hud', 'main'].map((f) => `hero-brawl/js/${f}.js`),
 	'assets/puzzle.svg', 'puzzle/index.html', 'puzzle/puzzle.css', 'puzzle/puzzle.js', 'puzzle/art.js', 'puzzle/words.js', 'puzzle/audio/ar/index.js', 'puzzle/audio/en/index.js',
 	...['puppy-garden', 'dino-valley', 'sea-turtle', 'farm-friends', 'ocean-friends', 'forest-picnic'].map((f) => `puzzle/pictures/${f}.jpg`),
 	...['sound', 'art', 'layout', 'fx', 'input', 'monkey', 'bananas', 'baskets', 'traps', 'powerups', 'gorilla', 'bot', 'director', 'hud', 'scene', 'main'].map((f) => `monkey-mischief/js/${f}.js`),
@@ -78,6 +85,44 @@ function balloonVoice() {
 	return [...clips(self.BP_VOICE_AR, 'ar'), ...clips(self.BP_VOICE_EN, 'en')];
 }
 
+try {
+	importScripts('red-light/audio/ar/index.js', 'red-light/audio/en/index.js');
+} catch (err) {
+	/* no Freeze Dash voice lists: its clips are saved when first played */
+}
+try {
+	importScripts('brick-builder/audio/ar/index.js', 'brick-builder/audio/en/index.js');
+} catch (err) {
+	/* no Brick Builder voice lists: its clips are saved when first played */
+}
+
+// Brick Builder's recorded voice (brick-builder/tools/make_voice.py): every clip in both languages
+function bricksVoice() {
+	const clips = (map, lang) => Object.values(map || {}).map((id) => `brick-builder/audio/${lang}/${id}.mp3`);
+
+	return [...clips(self.BB_VOICE_AR, 'ar'), ...clips(self.BB_VOICE_EN, 'en')];
+}
+
+// Freeze Dash's recorded voice (red-light/tools/make_voice.py): every clip in both languages
+function freezeVoice() {
+	const clips = (map, lang) => Object.values(map || {}).map((id) => `red-light/audio/${lang}/${id}.mp3`);
+
+	return [...clips(self.RL_VOICE_AR, 'ar'), ...clips(self.RL_VOICE_EN, 'en')];
+}
+
+// Hero Brawl's recorded announcer (hero-brawl/tools/make_voice.py): every clip in both languages
+try {
+	importScripts('hero-brawl/audio/ar/index.js', 'hero-brawl/audio/en/index.js');
+} catch (err) {
+	/* no brawl voice lists: its clips are saved when first played */
+}
+function brawlVoice() {
+	const v = self.HB_VOICE || {};
+	const clips = (map, lang) => Object.values(map || {}).map((id) => `hero-brawl/audio/${lang}/${id}.mp3`);
+
+	return [...clips(v.ar, 'ar'), ...clips(v.en, 'en')];
+}
+
 // Water Blaster Arena's recorded voice (water-blaster/tools/make_voice.py): every clip in both languages
 function waterVoice() {
 	const clips = (map, lang) => Object.values(map || {}).map((id) => `water-blaster/audio/${lang}/${id}.mp3`);
@@ -125,7 +170,7 @@ self.addEventListener('install', (event) => {
 			const fresh = (file) => new Request(file, {cache: 'reload'});
 			await cache.addAll(CORE.map(fresh));
 			// one missing picture must not stop the rest from being saved
-			await Promise.all([...allPictures(), ...memoryPictures(), ...memoryVoice(), ...monkeyVoice(), ...waterVoice(), ...balloonVoice(), ...puzzleVoice()].map((file) => cache.add(fresh(file)).catch(() => {})));
+			await Promise.all([...allPictures(), ...memoryPictures(), ...memoryVoice(), ...monkeyVoice(), ...waterVoice(), ...balloonVoice(), ...freezeVoice(), ...brawlVoice(), ...bricksVoice(), ...puzzleVoice()].map((file) => cache.add(fresh(file)).catch(() => {})));
 			await saveFonts(cache);
 			// tell the open page that everything is saved
 			const pages = await self.clients.matchAll({includeUncontrolled: true});
