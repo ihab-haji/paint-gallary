@@ -2,7 +2,7 @@
      mode 'model':  a ghost shows where the next part goes (tinted in its colour, with a bouncing arrow); the tray holds that part
                     and one to three look-alikes (by skill level). Drag the right one onto the baseplate and it clicks in.
      mode 'puzzle': the same, but the model is partly built already and the ghost keeps its secret (which colour? which shape?).
-     mode 'free':   a big baseplate, a tray of shapes that never runs out and a palette of colours. Drag a brick (or tap it, then tap
+     mode 'free':   a big baseplate, a tray of shapes in mixed colours that never runs out and a palette of colours. Drag a brick (or tap it, then tap
                     where it goes): a ghost shows where it will land. Tap a placed brick to paint it, drag it off the plate to put it away.
    Dragging empty space turns the plate and tilts the view; two fingers or the wheel zoom. Every drop is forgiving: nothing is lost.
    When a model is finished it becomes a toy to play with (js/toys.js). */
@@ -28,6 +28,8 @@
 		{k: 'r', h: 3},
 		{k: 'b', w: 2, d: 4, h: 1}
 	];
+	// the free tray is a box of mixed bricks: each shape starts in its own colour
+	const FREE_COLORS = ['red', 'yellow', 'blue', 'lime', 'orange', 'purple', 'azure', 'pink'];
 
 	// how much help each kind of builder gets: bricks to choose from, seconds before a hint, how near the drop must be (studs), the arrow
 	BB.LEVELS = {
@@ -36,7 +38,7 @@
 		master: {options: 4, hint: 12, near: 3, arrow: false}
 	};
 
-	// the see-through "put it here" look: the part's own colour, faint, with bright edges
+	// the see-through "put it here" look: the part's own colour, faint, with clear edges
 	const GHOSTS = new Map();
 
 	function ghostMat(color) {
@@ -48,7 +50,8 @@
 
 		return GHOSTS.get(color);
 	}
-	const EDGE = new T.LineBasicMaterial({color: '#ffffff', transparent: true, opacity: 0.95, toneMapped: false});
+	// dark enough to be seen on the light plate, also around a white brick
+	const EDGE = new T.LineBasicMaterial({color: '#2f5f9e', transparent: true, opacity: 0.95, toneMapped: false});
 
 	function ghostify(group, color) {
 		const m = ghostMat(color);
@@ -100,7 +103,7 @@
 			this.onEvent = onEvent;
 			this.cfg = BB.LEVELS[level] || BB.LEVELS.creative;
 			this.guided = mode !== 'free';
-			this.N = mode === 'free' ? 14 : 10;
+			this.N = mode === 'free' ? 20 : 14;
 			this.top = BB.BASE_H;
 			this.yaw = model ? model.yaw : -0.35;
 			this.spin = 0;
@@ -116,13 +119,13 @@
 			this.help = 0;
 			this.trayTurn = 0;
 			this.toy = null;
-			this.color = 'red';
+			this.color = null; // the palette's colour; null = mixed
 			this.sel = -1;
 			this.t = 0;
 
 			// the baseplate and everything built on it turn together
 			const base = (this.base = new T.Group());
-			this.plate = BB.baseplate(this.N, this.N, 'green');
+			this.plate = BB.baseplate(this.N, this.N);
 			base.add(this.plate);
 			this.built = new T.Group();
 			base.add(this.built);
@@ -159,7 +162,7 @@
 				}
 			} else {
 				this.heights = new Float32Array(this.N * this.N);
-				FREE_SHAPES.forEach((s, i) => this.fillSlot(i, {...s, c: this.color}, 0.2 + i * 0.06));
+				FREE_SHAPES.forEach((s, i) => this.fillSlot(i, {...s, c: FREE_COLORS[i % FREE_COLORS.length]}, 0.2 + i * 0.06));
 				(saved || []).forEach((p) => this.addPlaced(p, false));
 				this.hist = [JSON.stringify(this.list())];
 				this.hi = 0;
@@ -479,10 +482,16 @@
 
 				return;
 			}
-			if (pd.from === 'tray') return void this.select(b.userData.slot);
+			if (pd.from === 'tray') {
+				if (!this.again(b)) return void this.select(b.userData.slot);
+				if (this.sel !== b.userData.slot) this.select(b.userData.slot); // it stays the picked one
+				this.recolor(b, this.nextColor(b.userData.part.c));
+
+				return void S.sfx.pop();
+			}
 			// free build, a brick on the plate: with a shape picked, the new brick goes on top; otherwise the tap paints it
 			if (this.sel >= 0 && this.stamp(pd)) return;
-			this.paint(b);
+			this.paint(b, this.again(b) ? this.nextColor(b.userData.part.c) : this.color);
 		}
 
 		// a tap on empty space: in free build, put the picked shape there
@@ -521,33 +530,49 @@
 			return true;
 		}
 
-		paint(b) {
-			const rec = this.placed.find((q) => q.node === b);
-			if (!rec || rec.p.c === this.color) return void this.wiggle(b);
-			rec.p.c = this.color;
+		recolor(b, c) {
+			b.userData.part = {...b.userData.part, c};
 			b.traverse((o) => {
-				if (o.isMesh) o.material = BB.plastic(this.color);
+				if (o.isMesh) o.material = BB.plastic(c);
 			});
-			b.userData.part = rec.p;
-			this.stage.tweens.to(b.scale, {x: {from: 1.12, to: 1}, y: {from: 0.86, to: 1}, z: {from: 1.12, to: 1}}, {duration: 0.4, ease: 'elasticOut'});
-			this.changed();
-			S.sfx.pop();
-			const c = V();
-			b.getWorldPosition(c);
-			this.fx.parts.emit(c.x, c.y + 1, c.z, 10, {shape: 'sparkle', color: [BB.COLORS[this.color], '#ffffff'], speed: [1.5, 3], up: 1.5, gravity: 4, life: [0.35, 0.6], size: [0.45, 0]});
+			this.stage.tweens.to(b.scale, {x: {from: 1.15, to: 1}, y: {from: 0.85, to: 1}, z: {from: 1.15, to: 1}}, {duration: 0.4, ease: 'elasticOut'});
 		}
 
-		// the palette: every shape in the tray takes the colour
-		setColor(c) {
-			this.color = c;
-			this.slots.forEach((s) => {
+		// is this the second quick tap on the same brick? Then it takes the next colour (and the next, for as long as the tapping goes on)
+		again(b) {
+			const now = performance.now();
+			const twice = this.tapped === b && now - this.tapAt < 400;
+			this.tapped = b;
+			this.tapAt = now;
+
+			return twice;
+		}
+
+		nextColor(c) {
+			return BB.FUN[(BB.FUN.indexOf(c) + 1) % BB.FUN.length];
+		}
+
+		paint(b, c = this.color) {
+			const rec = this.placed.find((q) => q.node === b);
+			if (!rec || !c || rec.p.c === c) return void this.wiggle(b);
+			this.recolor(b, c);
+			rec.p = b.userData.part;
+			this.changed();
+			S.sfx.pop();
+			const at = b.getWorldPosition(V());
+			this.fx.parts.emit(at.x, at.y + 1, at.z, 10, {shape: 'sparkle', color: [BB.COLORS[c], '#ffffff'], speed: [1.5, 3], up: 1.5, gravity: 4, life: [0.35, 0.6], size: [0.45, 0]});
+		}
+
+		// the palette. A colour goes to the picked shape (the one in the ring), or to every shape when none is picked; 'mix' gives every
+		// shape its own colour again. The colour is also the paint for a brick already on the plate (tap it)
+		setColor(name) {
+			this.color = name === 'mix' ? null : name;
+			this.slots.forEach((s, i) => {
 				const b = s.brick;
-				if (!b) return;
-				b.userData.part = {...b.userData.part, c};
-				b.traverse((o) => {
-					if (o.isMesh) o.material = BB.plastic(c);
-				});
-				this.stage.tweens.to(b.scale, {x: {from: 1.15, to: 1}, y: {from: 0.85, to: 1}, z: {from: 1.15, to: 1}}, {duration: 0.4, ease: 'elasticOut'});
+				if (!b || (this.color && this.sel >= 0 && i !== this.sel)) return;
+				const c = this.color || FREE_COLORS[i % FREE_COLORS.length];
+				if (b.userData.part.c === c) return;
+				this.recolor(b, c);
 			});
 			S.sfx.pop();
 		}
@@ -563,7 +588,7 @@
 			if (pd.from === 'tray') {
 				const i = b.userData.slot;
 				this.slots[i].brick = null;
-				if (this.mode === 'free') this.stage.later(0.3, () => !this.slots[i].brick && !this.toy && this.fillSlot(i, {...b.userData.part, c: this.color}, 0.01));
+				if (this.mode === 'free') this.stage.later(0.3, () => !this.slots[i].brick && !this.toy && this.fillSlot(i, {...b.userData.part}, 0.01));
 			} else {
 				// lifting a brick off the plate: only when nothing sits on it
 				const rec = this.placed.find((q) => q.node === b);
@@ -1032,9 +1057,9 @@
 			// the arrow bobs over the ghost; the ghost breathes (brighter when the right brick is on its way)
 			if (this.arrow && this.arrow.visible) this.arrow.position.y = this.arrowY + Math.abs(Math.sin(t * 4)) * 0.6;
 			const near = this.held && this.guided && this.isRight(this.held.part) ? 0.2 : 0;
-			const pulse = 0.32 + near + Math.sin(t * 5) * 0.14;
+			const pulse = 0.48 + near + Math.sin(t * 5) * 0.12;
 			GHOSTS.forEach((m) => m.isMaterial && (m.opacity = pulse));
-			EDGE.opacity = 0.6 + Math.sin(t * 5) * 0.35;
+			EDGE.opacity = 0.8 + Math.sin(t * 5) * 0.2; // never so faint that the place is lost
 			// the tray bricks sway a little, so they look like things to pick up
 			this.slots.forEach((sl, i) => {
 				if (sl.brick && !s.tweens.isTweening(sl.brick.rotation)) sl.brick.rotation.y = Math.sin(t * 1.4 + i * 1.3) * (this.guided ? 0.22 : 0.1);

@@ -104,7 +104,7 @@
 
 	/* ---------- screens ---------- */
 	let screen = 'at-start';
-	let tab = 'build';
+	let tab = 'free'; // the menu opens on free building
 	let play = null;
 	let world = null;
 	let pile = null;
@@ -312,7 +312,7 @@
 		phase('building', 'free');
 		newPlay({mode: 'free', saved: ctx.creation.list});
 		$('undoBtn').disabled = $('redoBtn').disabled = true;
-		pickColor('red');
+		pickColor('mix');
 	}
 
 	function startWorld() {
@@ -453,7 +453,7 @@
 
 	function pickColor(c) {
 		document.querySelectorAll('#palette button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.c === c)));
-		if (play && play.mode === 'free' && play.color !== c) play.setColor(c);
+		if (play && play.mode === 'free') play.setColor(c);
 	}
 
 	// the next thing of the same kind (the play bar's "next")
@@ -479,7 +479,7 @@
 
 			return startWorld();
 		}
-		toMenu(screen === 'at-world' ? 'build' : ctx.kind || tab);
+		toMenu(screen === 'at-world' ? tab : ctx.kind || tab);
 	}
 
 	/* ---------- the helping hand ---------- */
@@ -542,13 +542,15 @@
 		tab = b.dataset.mode;
 		buildShelf();
 	}));
-	PALETTE.forEach((c) => {
+	// 'mix' first: a tray of many colours, the way free building starts
+	['mix', ...PALETTE].forEach((c) => {
 		const b = document.createElement('button');
 		b.type = 'button';
 		b.setAttribute('role', 'radio');
 		b.setAttribute('aria-label', c);
 		b.dataset.c = c;
-		paint(b, c);
+		if (c === 'mix') b.className = 'mix';
+		else paint(b, c);
 		b.addEventListener('click', () => pickColor(c));
 		$('palette').appendChild(b);
 	});

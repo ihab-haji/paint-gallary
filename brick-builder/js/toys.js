@@ -854,14 +854,14 @@
 	}
 
 	/* ---------- the bridge: walk a friend across the river to the kitten ---------- */
+	const BANK = 6.1; // how far from the river's middle the friend and the kitten stand: on the plate, just past the bridge's ends
 	function bridge(play) {
 		const s = play.stage;
 		const turn = turner(play);
 		const props = play.sceneProps || BB.Toys.scenes.river(play);
 		const who = props.friend;
 		const deck = play.top + 4 * BB.PLATE; // the top of the bridge deck
-		const ground = (x) => (Math.abs(x) > 5.05 ? 0 : play.top); // off the plate it is the table
-		const height = (x) => ground(x) + (deck - ground(x)) * clamp((5.7 - Math.abs(x)) / 1.6, 0, 1);
+		const height = (x) => play.top + (deck - play.top) * clamp((5.7 - Math.abs(x)) / 1.6, 0, 1);
 		const st = {x: who.position.x, want: null, side: -1, n: 0, t: 0};
 
 		return {
@@ -875,13 +875,13 @@
 			down(p) {
 				const at = play.plateAt(p.x, p.y);
 				if (!at || Math.abs(at.z) > 9 || Math.abs(at.x) > 11) return void turn.down(p);
-				st.want = clamp(at.x, -7, 7);
+				st.want = clamp(at.x, -BANK, BANK);
 				st.held = true;
 			},
 			move(p) {
 				if (!st.held) return void turn.move(p);
 				const at = play.plateAt(p.x, p.y);
-				if (at) st.want = clamp(at.x, -7, 7);
+				if (at) st.want = clamp(at.x, -BANK, BANK);
 			},
 			up() {
 				st.held = false;
@@ -900,7 +900,7 @@
 				st.jump = Math.max(0, (st.jump || 0) - dt * 1.6);
 				who.position.set(st.x, height(st.x) + Math.abs(Math.sin(st.t * 9)) * 0.3 * Math.min(1, Math.abs(v) / 2) + Math.sin((1 - st.jump) * Math.PI) * (st.jump ? 1.6 : 0), 0);
 				who.rotation.z = Math.sin(st.t * 9) * 0.08 * Math.min(1, Math.abs(v) / 2);
-				props.cat.position.y = Math.abs(Math.sin(t * 3)) * (st.side > 0 ? 0.5 : 0.12);
+				props.cat.position.y = play.top + Math.abs(Math.sin(t * 3)) * (st.side > 0 ? 0.5 : 0.12);
 				// reaching the other bank: the kitten is happy (and then it wants to go back the other way)
 				const side = st.x > 5.8 ? 1 : st.x < -5.8 ? -1 : 0;
 				if (side && side !== st.side) {
@@ -938,9 +938,9 @@
 				water.receiveShadow = true;
 				g.add(water);
 				const friend = BB.Buddy ? BB.Buddy.standee() : new T.Group();
-				friend.position.set(-7, 0, 0);
+				friend.position.set(-BANK, play.top, 0);
 				const cat = BB.cat();
-				cat.position.set(7, 0, 0);
+				cat.position.set(BANK, play.top, 2.6); // beside the way, so that the friend can come and stand next to it
 				cat.rotation.y = Math.PI;
 				g.add(friend, cat);
 				play.base.add(g);

@@ -25,6 +25,7 @@
 		yellow: '#ffc812',
 		lime: '#9ccf1f',
 		green: '#1f9a3a',
+		baby: '#9dcdf0', // the building plate: a calm light blue that every brick colour stands out on
 		teal: '#0fa6a0',
 		azure: '#1aa7e8',
 		blue: '#1554c9',
@@ -370,7 +371,7 @@
 	};
 
 	// a big studded baseplate (no underside: it lies on the table)
-	BB.baseplate = function (w, d, color = 'green') {
+	BB.baseplate = function (w, d, color = 'baby') {
 		const g = new T.Group();
 		const mesh = new T.Mesh(boxGeo(w, d, 0.5, {under: false}), BB.plastic(color));
 		mesh.receiveShadow = true;

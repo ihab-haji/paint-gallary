@@ -71,6 +71,8 @@
 			const mat = new T.MeshBasicMaterial({map: textures.get(who), transparent: true, alphaTest: 0.4, side: T.DoubleSide, toneMapped: false});
 			const pic = new T.Mesh(new T.PlaneGeometry(3.2, 3.2), mat);
 			pic.position.y = 1.8;
+			pic.rotation.order = 'YXZ';
+			pic.rotation.x = -0.35; // leaning back a little: seen from above, a card standing straight up is squashed
 			pic.castShadow = true;
 			// a cut-out card seen from its edge is a line: it always turns its face to whoever is looking
 			const at = new T.Vector3();
