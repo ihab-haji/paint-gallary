@@ -4,7 +4,7 @@
 (function () {
 	'use strict';
 	var KC = window.KC, THREE = window.THREE, L = KC.Look, W = KC.World, T = KC.Track, O = KC.Obstacles, Pk = KC.Pickups, PL = KC.Player, C = KC.Cam, FX = KC.FX, In = KC.Input;
-	var H = 1 / 120, MILE = 800, STAGE_Y = 0.265, HOME = -6, STEPS = ['left', 'right', 'jump', 'slide'], NEED = 'LRJS';
+	var TIER_KEY = 'kitty-chase-tier', H = 1 / 120, MILE = 800, STAGE_Y = 0.265, HOME = -6, STEPS = ['left', 'right', 'jump', 'slide'], NEED = 'LRJS';
 	var G = KC.Game = {paused: false, stats: {score: 0, coins: 0, mult: 1, distance: 0, speed: 0, best: 0, powerups: PL.list, shieldState: 0, lives: 2, alive: false}};
 	var g = {built: false, ready: null, phase: 'boot', mode: 'menu', want: 'auto', quality: 'high', opt: {}, kids: {}, kidId: null, cat: null, catS: {m: 'menu', t: 0}, run: null, bot: null,
 		t: 0, acc: 0, last: 0, raf: 0, ft: 16, ptimer: 0, good: 0, dpr: 1, dprMax: 2, dprCeil: 9, lockDpr: 0, lost: false, dirty: false, stageK: 0, turn: Math.PI, emoteT: 5,
@@ -70,9 +70,12 @@
 		// materials are compiled with or without shadows
 		g.scene.traverse(function (o) { if (o.material && o.material.isMaterial) o.material.needsUpdate = true; });
 	}
+	// a tier this device was too slow for stays off on the next visit too; picking 'auto' again in the settings forgets it
+	function dropTier(q) { applyQuality(q); try { localStorage.setItem(TIER_KEY, q); } catch (e) {} }
+	function savedTier() { try { return localStorage.getItem(TIER_KEY); } catch (e) { return null; } }
 	// measured frame time drives the pixel ratio; on 'auto' it also drops the tier when the smallest ratio is still too slow
 	function perf(dt) {
-		g.ft += (dt * 1000 - g.ft) * 0.06; g.ptimer += dt;
+		g.ft += (Math.min(dt, 0.036) * 1000 - g.ft) * 0.06; g.ptimer += dt;   // capped, so one hiccup alone never counts as slow
 		if (g.ptimer < 1.5 || g.t < 3) return;
 		g.ptimer = 0;
 		if (g.lockDpr) return;
@@ -80,10 +83,11 @@
 			// too slow: first fewer pixels, then (on auto) a lighter tier: high -> medium -> low
 			g.good = 0;
 			if (g.dpr > 1.5) { g.dprCeil = g.dpr - 0.01; setDpr(1.5); }
-			else if (g.want === 'auto' && g.quality === 'high') applyQuality('medium');
+			else if (g.want === 'auto' && g.quality === 'high') dropTier('medium');
 			else if (g.dpr > 1.25) { g.dprCeil = g.dpr - 0.01; setDpr(1.25); }
-			else if (g.want === 'auto' && g.quality === 'medium') applyQuality('low');
+			else if (g.want === 'auto' && g.quality === 'medium') dropTier('low');
 			else if (g.dpr > 1.01) { g.dprCeil = g.dpr - 0.01; setDpr(1); }
+			else if (g.quality === 'low' && g.dpr > 0.76) { g.dprCeil = g.dpr - 0.01; setDpr(0.75); }
 		} else if (g.ft < 12.5 && ++g.good >= 4) {
 			g.good = 0;
 			if (g.dpr + 0.25 <= Math.min(g.dprMax, g.dprCeil)) setDpr(g.dpr + 0.25);
@@ -96,6 +100,7 @@
 		if (o.dpr !== undefined) { g.lockDpr = +o.dpr || 0; if (g.built) applyQuality(g.quality); }
 		if (o.quality && o.quality !== g.want && (o.quality === 'auto' || TIER[o.quality])) {
 			g.want = o.quality;
+			if (g.built && o.quality === 'auto') try { localStorage.removeItem(TIER_KEY); } catch (e) {}
 			if (g.built && o.quality !== 'auto' && o.quality !== g.quality) applyQuality(o.quality);
 		}
 	};
@@ -112,7 +117,9 @@
 		var r, cv, k;
 		for (k in opt) g.opt[k] = opt[k];
 		g.host = host;
-		g.quality = TIER[g.want] ? g.want : navigator.deviceMemory && navigator.deviceMemory <= 2 ? 'low' : navigator.deviceMemory && navigator.deviceMemory <= 4 ? 'medium' : 'high';
+		// tablets and phones never start on high (Safari does not report deviceMemory)
+		var saved = savedTier(), mem = navigator.deviceMemory || 8;
+		g.quality = TIER[g.want] ? g.want : TIER[saved] ? saved : mem <= 2 ? 'low' : mem <= 4 || matchMedia('(pointer: coarse)').matches ? 'medium' : 'high';
 		r = g.renderer = new THREE.WebGLRenderer({antialias: true, alpha: false, stencil: false, powerPreference: 'high-performance'});
 		L.setupRenderer(r); r.info.autoReset = false;   // one frame is several passes; the counters are reset once a frame
 		cv = r.domElement; cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;outline:none'; cv.setAttribute('aria-hidden', 'true');
@@ -559,7 +566,7 @@
 		g.last = now;
 		if (g.lost || dt <= 0) return;
 		if (G.paused) { if (g.dirty) { g.dirty = false; C.update(0, g.t, focus); render(); } return; }
-		if (dt < 0.1) perf(dt); else dt = 0.1;
+		perf(dt); dt = Math.min(dt, 0.1);
 		g.dirty = false;
 		update(dt);
 	}
