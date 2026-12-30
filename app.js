@@ -26,7 +26,6 @@
 	const MAGIC_SIZES = [22, 34, 50, 72]; // the 4 size buttons, used by the magic brush
 	const BOARD_FILE = 'magic-board';
 	const SECTIONS = [
-		{id: 'chase', cover: 'assets/chase.webp', icon: '🐱'},
 		{id: 'cupball', cover: 'assets/cupball.svg', icon: '🎩'},
 		{id: 'memory', cover: 'assets/memory.svg', icon: '🐾'},
 		{id: 'monkey', cover: 'assets/monkey.svg', icon: '🐒'},
