@@ -25,12 +25,18 @@
 <div id="refs"></div>
 <div id="stats"></div>
 <script src="../../assets/vendor/three.min.js"></script>
-<script src="../img/faces/faces.js"></script>
+<script src="../vendor/three-addons.js"></script>
+<script src="../models/OrbitBoy.v2.js"></script>
+<script src="../js/orbit.js"></script>
+<script src="../js/engine/assets.js"></script>
+<script src="../assets3d/faris.js"></script>
+<script src="../js/faris.js"></script>
 <script src="../js/kids.js"></script>
+<script src="../assets3d/cat.js"></script>
 <script src="../js/cat.js"></script>
 <script>
-// the photographed faces load first, so a still (sheet, ?t=) never shows a blank face
-KC.Kids.ready.then(() => {
+// the models are parsed first, so a still (sheet, ?t=) is never empty
+Promise.all([KC.Kids.ready, KC.Cat.ready]).then(() => {
 /* Standalone preview of Laith, Faris and the cat under the game's shared look.
    ?kid=laith|faris|cat|both  &state=run  &cam=front|three-quarter|side|back|face  &grid=1 (both kids side by side)
    &quality=high|low  &speed=1.4  &lean=-1..1  &t=0.35 (freeze after t seconds: repeatable screenshots)  &ref=1 (photos)
@@ -57,8 +63,8 @@ KC.Kids.ready.then(() => {
 	const scene = new T.Scene();
 	scene.background = new T.Color(P('bg', '#bfe3ff'));
 	scene.fog = new T.Fog('#d9eefc', 14, 60);
-	scene.add(new T.HemisphereLight('#bfe3ff', '#f3d9b0', 0.9));
-	const sun = new T.DirectionalLight('#fff0d4', 2.6);
+	scene.add(new T.HemisphereLight('#bfe3ff', '#f3d9b0', 0.75));
+	const sun = new T.DirectionalLight('#fff0d4', 2.3);
 	sun.position.set(-0.45, 0.85, 0.35).multiplyScalar(8);
 	sun.castShadow = true;
 	sun.shadow.mapSize.set(1024, 1024);
@@ -66,6 +72,8 @@ KC.Kids.ready.then(() => {
 	sun.shadow.bias = -0.0005;
 	sun.shadow.normalBias = 0.02;
 	scene.add(sun);
+	scene.environment = new T.PMREMGenerator(renderer).fromScene(new T.RoomEnvironment(), 0.04).texture;
+	scene.environmentIntensity = 0.3;
 	const ground = new T.Mesh(new T.CircleGeometry(6, 48).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({color: '#ecd9b4', roughness: 0.95}));
 	ground.receiveShadow = true;
 	scene.add(ground);
@@ -136,7 +144,7 @@ KC.Kids.ready.then(() => {
 			const duo = who.indexOf('-cat') > 0; // laith-cat: the cat rides in his arms (cuddle anchor)
 			const a = spawn(duo ? who.split('-')[0] : who);
 			const pet = duo ? make('cat') : null;
-			if (pet) a.anchors.cuddle.add(pet.root);
+			if (pet) (a.anchors.cuddle || a.root).add(pet.root); // Laith has no arms-full pose: she sits at his feet
 			const ts = times.split(/[+ ]/).map(Number); // a + in a query string arrives as a space
 			names.split('>').forEach((n, i) => {
 				a.play(n, i === 0 ? {fade: 0} : undefined);
@@ -249,129 +257,6 @@ KC.Kids.ready.then(() => {
 	requestAnimationFrame(loop);
 })();
 });
-</script>
-<script>
-// ?bake=1: builds the face textures and UI portraits from the family photos, all in this page (nothing leaves the
-// machine). Save the four links into kitty-chase/img/faces/. Eye centres are photo pixels (macOS face detector).
-(() => {
-	if (!new URLSearchParams(location.search).has('bake')) return;
-	const PHOTO = {
-		laith: {src: '../img/ref/laith-photo.png', eyes: [[75, 171.5], [148, 169]], skin: [0.76, 0.43, 0.27], mask: [0, 0.97], top: 1.05, flat: 0.75, marks: {nose: [112, 217], mouth: [113, 234], chin: [113, 276], inR: [91, 173], outR: [59, 173], inL: [132, 172], outL: [164, 169]}},
-		faris: {src: '../img/ref/faris-photo.png', eyes: [[75.5, 168], [145, 158.5]], skin: [0.86, 0.56, 0.42], mask: [0.1, 0.88], top: 1.05, flat: 1, marks: {nose: [108, 207], mouth: [117.5, 225], chin: [121, 263], inR: [89, 168], outR: [62, 169], inL: [129, 162], outL: [161, 156]}}
-	};
-	const S = 512;
-	const IPD = S / 3.2; // must match FACE_W in kids.js
-	const EY = 0.344 * S;
-	const lin = (v) => Math.pow(v / 255, 2.2);
-	const srgb = (v) => Math.round(255 * Math.pow(Math.min(1, Math.max(0, v)), 1 / 2.2));
-	async function one(id) {
-		const P = PHOTO[id];
-		const img = new Image();
-		img.src = P.src;
-		await img.decode();
-		const [a, b] = P.eyes;
-		const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
-		const sc = IPD / Math.hypot(b[0] - a[0], b[1] - a[1]);
-		const mx = (a[0] + b[0]) / 2;
-		const my = (a[1] + b[1]) / 2;
-		// photo -> canonical face: eyes level, IPD pixels apart, their midpoint at (S/2, EY)
-		const warp = (filter) => {
-			const c = Object.assign(document.createElement('canvas'), {width: S, height: S});
-			const g = c.getContext('2d', {willReadFrequently: true});
-			g.imageSmoothingQuality = 'high';
-			if (filter) g.filter = filter;
-			g.translate(S / 2, EY);
-			g.rotate(-ang);
-			g.scale(sc, sc);
-			g.translate(-mx, -my);
-			g.drawImage(img, 0, 0);
-			return g;
-		};
-		const g = warp();
-		const d = g.getImageData(0, 0, S, S);
-		const px = d.data;
-		// cheek sample -> white balance towards daylight skin (60 %) and the colour that fills everything outside the face
-		const sum = [0, 0, 0];
-		let n = 0;
-		for (const sx of [-0.55, 0.55]) {
-			for (let y = -10; y <= 10; y++) {
-				for (let x = -10; x <= 10; x++) {
-					const k = (Math.round(EY + 0.6 * IPD + y) * S + Math.round(S / 2 + sx * IPD + x)) * 4;
-					for (let c = 0; c < 3; c++) sum[c] += lin(px[k + c]);
-					n++;
-				}
-			}
-		}
-		// the room's soft light, read from skin only (dark brows, eyes and hair get no vote: alpha 0 drops them from the blur)
-		const cheekL = (sum[0] * 0.3 + sum[1] * 0.6 + sum[2] * 0.1) / n;
-		const wd = new ImageData(px.slice(), S, S);
-		for (let k = 0; k < wd.data.length; k += 4) wd.data[k + 3] = lin(px[k]) * 0.3 + lin(px[k + 1]) * 0.6 + lin(px[k + 2]) * 0.1 > 0.45 * cheekL ? 255 : 0;
-		const wc = Object.assign(document.createElement('canvas'), {width: S, height: S});
-		wc.getContext('2d').putImageData(wd, 0, 0);
-		const sc2 = Object.assign(document.createElement('canvas'), {width: S, height: S}).getContext('2d', {willReadFrequently: true});
-		sc2.filter = 'blur(36px)';
-		sc2.drawImage(wc, 0, 0);
-		const soft = sc2.getImageData(0, 0, S, S).data;
-		const gain = sum.map((v, c) => 1 + 0.6 * (P.skin[c] / (v / n) - 1));
-		const fill = sum.map((v, c) => (v / n) * gain[c]);
-		// the head is turned a little in the photo: slide the nose back onto the centre line (a soft local shift)
-		const noseX = (P.marks.nose[0] - mx) * sc * Math.cos(-ang) - (P.marks.nose[1] - my) * sc * Math.sin(-ang);
-		const src0 = px.slice();
-		for (let y = 0; y < S; y++) {
-			for (let x = 0; x < S; x++) {
-				const k = (y * S + x) * 4;
-				const gw = Math.exp(-(((x - S / 2) / (0.5 * IPD)) ** 2) - ((y - EY - 0.45 * IPD) / (0.45 * IPD)) ** 2);
-				const xs = Math.min(S - 2, Math.max(0, x + noseX * gw));
-				const fx = xs - Math.floor(xs);
-				const k0 = (y * S + Math.floor(xs)) * 4;
-				// flatten the room's soft shading a little, keep every feature
-				// feather the face into plain skin: a soft superellipse from the hairline to under the chin
-				const tj = Math.min(1, Math.max(0, (y - EY - 0.4 * IPD) / (1.1 * IPD)));
-				const dx = (Math.abs(x - S / 2 - P.mask[0] * IPD) / (P.mask[1] * IPD)) * (1 + 0.3 * tj * tj); // narrower towards the chin
-				const dy = Math.abs(y - (EY + 0.3 * IPD)) / ((y < EY + 0.3 * IPD ? P.top : 1.22) * IPD); // top: stops above the brows, the 3D hair makes the fringe
-				const dd = Math.pow(Math.pow(dx, 3) + Math.pow(dy, 3), 1 / 3);
-				const t = Math.min(1, Math.max(0, (dd - 0.8) / 0.2));
-				const m = 1 - t * t * (3 - 2 * t);
-				for (let c = 0; c < 3; c++) {
-					// even out the room's light per channel (soft, large-scale only): the features stay, the side light goes
-					const f = 1 + P.flat * (Math.min(1.6, Math.max(0.35, sum[c] / n / Math.max(0.02, soft[k + 3] > 8 ? lin(soft[k + c]) : sum[c] / n))) - 1);
-					// 0.8: the game's filmic tone curve adds contrast, so take some out here
-					let q = (lin(src0[k0 + c] * (1 - fx) + src0[k0 + 4 + c] * fx) * gain[c] * f) / fill[c];
-					// soft shadows (under the eyes, beside the mouth) a third lighter; brows, lashes and eyes keep their depth
-					if (q < 1) q = 1 - (1 - q) * (0.65 + 0.35 * Math.min(1, Math.max(0, (0.8 - q) / 0.4)));
-					const v = fill[c] * Math.pow(q, 0.8);
-					px[k + c] = srgb(v * m + fill[c] * (1 - m));
-				}
-				px[k + 3] = 255;
-			}
-		}
-		g.setTransform(1, 0, 0, 1, 0, 0);
-		g.putImageData(d, 0, 0);
-		// portrait: the untouched photo, square, the face centred
-		const side = Math.min(img.naturalWidth, img.naturalHeight);
-		const pc = Object.assign(document.createElement('canvas'), {width: 256, height: 256});
-		const y0 = Math.min(img.naturalHeight - side, Math.max(0, my - 0.56 * side));
-		pc.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, y0, side, side, 0, 0, 256, 256);
-		const cs = Math.cos(-ang);
-		const sn = Math.sin(-ang);
-		const marks = {};
-		for (const k in P.marks) {
-			const ex = (P.marks[k][0] - mx) * sc;
-			const ey = (P.marks[k][1] - my) * sc;
-			marks[k] = [+((ex * cs - ey * sn) / IPD).toFixed(3), +((ex * sn + ey * cs) / IPD).toFixed(3)]; // in IPDs from the eye midpoint, y down
-		}
-		[[id + '-tex.jpg', g.canvas], [id + '.jpg', pc]].forEach(([name, c]) => {
-			const l = document.createElement('a');
-			l.download = name;
-			l.href = c.toDataURL('image/jpeg', 0.92);
-			l.textContent = name;
-			l.style.cssText = 'position:relative;z-index:9;margin:8px;background:#fff';
-			document.body.append(l, c);
-		});
-		return {tex: g.canvas.toDataURL('image/jpeg', 0.92), portrait: pc.toDataURL('image/jpeg', 0.9), skin: '#' + fill.map((v) => srgb(v).toString(16).padStart(2, '0')).join(''), marks};
-	}
-	window.__bake = async () => ({laith: await one('laith'), faris: await one('faris')});
-})();
 </script>
 </body>
 </html>

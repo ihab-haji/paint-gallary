@@ -98,7 +98,36 @@ window.KC = window.KC || {};
 
 	/* ---------- zone map: a winding trail of places; each kid's face marks the places they reached ---------- */
 	const SPOTS = [[14, 14], [50, 14], [86, 14], [86, 52], [50, 52], [14, 52], [50, 88]];
+	// the adventure worlds: a reached one can be picked as the place to start; saved friends come along on a run
+	const WORLDS = ['harbor', 'jungle', 'cave'];
+	const FRIENDS = ['dino', 'robot'];
+	function renderWorlds() {
+		const box = $('worlds');
+		const a = KC.Game && KC.Game.adventure && KC.Game.adventure();
+		box.hidden = !a;
+		if (!a) return;
+		box.innerHTML = '';
+		const add = (cls, pic, label, open, on, act) => {
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.className = cls + (open ? '' : ' locked') + (on ? ' sel' : '');
+			b.innerHTML = '<span class="medal-pic">' + icon(pic) + (open ? '' : '<i class="q">?</i>') + '</span>' + (on ? '<i class="tick">' + icon(cls === 'world' ? 'flag' : 'heart') + '</i>' : '');
+			b.setAttribute('aria-label', open ? label : t('notYet'));
+			b.setAttribute('aria-pressed', String(!!on));
+			b.addEventListener('click', () => {
+				sfx('click');
+				if (open) act();
+				S().save();
+				renderWorlds();
+				$('mCaption').textContent = open ? label + (cls === 'world' ? ': ' + t('startHere') : a.buddy === pic ? ': ' + t('comesAlong') : '') : t('notYet');
+			});
+			box.appendChild(b);
+		};
+		WORLDS.forEach((w) => add('world', 'w-' + w, t('w_' + w), a.worlds[w], a.start === w, () => (a.start = w)));
+		FRIENDS.forEach((f) => add('friend', f, t('b_name_' + f), a.buddies.includes(f), a.buddy === f, () => (a.buddy = a.buddy === f ? null : f)));
+	}
 	function renderMap() {
+		renderWorlds();
 		const kids = UI.kids();
 		const zones = S().zones;
 		const trail = $('trail');

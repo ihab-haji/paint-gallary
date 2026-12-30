@@ -11,6 +11,9 @@
 	PL.s = S.make(1, 0); PL.px = PL.py = PL.pz = 0; PL.rx = PL.ry = PL.rz = 0; PL.v = 9;
 	PL.kid = null; PL.run = null; PL.alive = false; PL.ghost = 0; PL.sinceHit = 99; PL.fly = false; PL.slow = 1; PL.points = 0;
 	PL.left = {}; PL.list = []; PL.threat = null; PL.hitCol = null;
+	// hearts: a bump costs one, twelve clean seconds give one back; onHit tells the director. rescue: the bubble that lifts him out of a hole
+	PL.hearts = PL.max = 3; PL.onHit = null; PL.rescue = 0; PL.mod = ''; PL.stepT = 0;
+	var HEAL = 12;
 
 	function emit(n, d) { KC.bus.emit(n, d); }
 	function sfx(n, o) { var A = KC.Audio; if (A && A.sfx) { try { A.sfx(n, o); } catch (e) {} } }
@@ -20,7 +23,7 @@
 		var i;
 		PL.kid = kid; PL.s = S.make(lane, z); PL.px = PL.rx = PL.s.x; PL.py = PL.ry = 0; PL.pz = PL.rz = z;
 		PL.alive = true; PL.ghost = 0; PL.sinceHit = 99; PL.fly = false; PL.slow = 1; PL.points = 0; PL.threat = null; PL.hitCol = null;
-		PL.missCd = 0; PL.lock = 0; PL.anim = ''; PL.edge = false; PL.list.length = 0; fxT = leanT = landT = 0;
+		PL.rescue = PL.stepT = PL.healT = 0; PL.mod = ''; PL.missCd = 0; PL.lock = 0; PL.anim = ''; PL.edge = false; PL.list.length = 0; fxT = leanT = landT = 0;
 		for (i = 0; i < T.POWERS.length; i++) PL.left[T.POWERS[i]] = 0;
 	};
 	PL.give = function (id) {
@@ -81,7 +84,7 @@
 			return;
 		}
 		for (i = 0; i < n; i++) {
-			c = near[i]; if (c.ramp) continue;
+			c = near[i]; if (c.ramp || c.fx || c.pit || c.plat || c.beh) continue;
 			d = s.z - P.halfD - (c.z1 + c.off);
 			if (d >= 0 && d < (v + c.o.vz) * 0.16 && blocks(c, s)) { PL.threat = c; return; }
 		}
@@ -102,10 +105,12 @@
 	function hit(c) {
 		var s = PL.s;
 		PL.threat = null;
-		if (PL.left.shield > 0) { drop('shield'); sfx('shieldPop'); PL.ghost = 1.3; knock(c); KC.FX.power(s.x, s.y + 0.7, s.z, 0x58b7e8, -PL.v); return; }
-		if (PL.sinceHit < 6) { PL.alive = false; PL.hitCol = c; emit('crash'); sfx('crash'); return; }
-		PL.sinceHit = 0; PL.ghost = 1.5; PL.slow = 0.5; PL.lock = 0.75;
-		knock(c);
+		if (c.pit) { s.vy = 11; s.ground = false; PL.rescue = 1.5; sfx('rescue'); KC.FX.power(s.x, s.y, s.z, 0x58d8ff, -PL.v); }
+		if (PL.left.shield > 0) { drop('shield'); sfx('shieldPop'); PL.ghost = 1.3; if (!c.pit) knock(c); KC.FX.power(s.x, s.y + 0.7, s.z, 0x58b7e8, -PL.v); return; }
+		if (PL.onHit) PL.onHit(c);
+		if (--PL.hearts <= 0) { PL.alive = false; PL.hitCol = c; emit('crash'); sfx('crash'); return; }
+		PL.sinceHit = 0; PL.healT = 0; PL.ghost = 1.8; PL.lock = 0.75;
+		if (!c.pit) { PL.slow = 0.5; knock(c); }
 		if (PL.kid) { PL.kid.play('stumble'); PL.anim = 'stumble'; }
 		emit('stumble'); sfx('stumble'); KC.Cam.kick(0.16);
 	}
@@ -123,6 +128,14 @@
 		S.step(s, dt, v, near, n, mode);
 		if (PL.fly) s.y += (KC.World.skyY(s.z) - s.y) * Math.min(1, dt * 2.4);
 		if (s.jumped) jumped();
+		if (PL.rescue > 0) PL.rescue -= dt;
+		if (PL.hearts < PL.max && (PL.healT = (PL.healT || 0) + dt) > HEAL) { PL.healT = 0; PL.hearts++; emit('heart', {n: PL.hearts}); sfx('heart'); }
+		if (s.ev) {
+			if (s.ev === 'spring') { sfx('spring'); KC.FX.dust(s.x, 0, s.z, 6); KC.Adventure.sprung(s.z); } else if (s.ev === 'push') { sfx('wind'); leanD = s.lane > s.prev ? 1 : -1; leanT = 0.35; } else { sfx('portal'); KC.FX.power(s.x, s.y + 0.7, s.z, 0x7ae0ff, -v); }
+			emit('trigger', {id: s.ev}); s.ev = '';
+		}
+		if (s.mod !== PL.mod) { sfx(s.mod === 'tiny' ? 'shrink' : s.mod === 'giant' ? 'grow' : s.mod === 'air' ? 'boost' : s.mod ? 'superJump' : 'powerEnd'); KC.FX.power(s.x, s.y + 0.8, s.z, s.mod ? 0xffd23a : 0xffffff, -v); emit('mod', {id: s.mod, was: PL.mod}); PL.mod = s.mod; PL.anim = ''; }
+		if (s.ground && mode < 2 && !s.mod && !(s.slide > 0) && KC.FX.step && (PL.stepT += dt * v) > 1.9) { PL.stepT = 0; KC.FX.step(s.x, s.y, s.z, Math.min(1, v / 18)); }
 		if (s.landed) { landT = 0.2; emit('land'); sfx('land'); KC.FX.dust(s.x, s.y, s.z, 6); }
 		if (s.smash) { KC.Obstacles.smash(s.smash.o); KC.FX.smash(s.x, s.y, s.z - 1, 0xffc531); sfx('crash', {soft: true}); KC.Cam.kick(0.08); PL.points += 10; }
 		// still inside something when the grace runs out: it lasts until he is clear
@@ -149,7 +162,8 @@
 		if (landT > 0) landT -= dt;
 		kid.setLean(leanT > 0 ? leanD * Math.min(1, leanT / 0.12) : 0);
 		kid.setSpeed(1 + (PL.v - 9) / 11 * 0.8);
-		want = PL.fly ? 'fly' : !s.ground ? (s.vy > 0 ? 'jump' : 'fall') : s.slide > 0 ? 'slide' : 'run';
+		if (s.mod === 'cart') kid.root.position.y += 0.34;
+		want = PL.fly || s.mod === 'air' ? 'fly' : s.mod === 'cart' && s.ground && !(s.slide > 0) ? 'idle' : !s.ground ? (s.vy > 0 ? 'jump' : 'fall') : s.slide > 0 ? 'slide' : 'run';
 		kid.setGrounded(s.ground);
 		if (want === 'run' && (PL.lock > 0 || landT > 0)) return;   // let the stumble / the landing play out
 		if (want !== PL.anim) { kid.play(want); PL.anim = want; }

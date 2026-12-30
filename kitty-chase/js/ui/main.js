@@ -214,6 +214,15 @@ window.KC = window.KC || {};
 		track(d.id);
 	});
 
+	// the adventure: what is new goes on the game-over strip, and the trophies look again
+	const found = (icon, label) => {
+		if (run) (run.finds = run.finds || []).push({icon, label});
+		S.checkTrophies();
+	};
+	bus.on('realm', (d) => d.isNew && found('w-' + d.id, UI.t('w_' + d.id)));
+	bus.on('questDone', (d) => d.buddy !== 'cat' && found(d.buddy, UI.t('b_name_' + d.buddy)));
+	bus.on('boss', (d) => d.win && d.id !== 'dino' && G().adventure().bosses[d.id] === 1 && found(d.id, UI.t('a_' + d.id)));
+
 	bus.on('gameover', (d) => {
 		d = d || {};
 		const kid = d.kid || S.kid;
@@ -227,6 +236,7 @@ window.KC = window.KC || {};
 		lv.before = before;
 		lv.xp = xp;
 		lv.stickers = r.stickers.slice();
+		lv.finds = r.finds || [];
 		run = null;
 		KC.HUD.stop();
 		call(A(), 'music', 'over');
@@ -264,6 +274,7 @@ window.KC = window.KC || {};
 		const box = $('newStuff');
 		// picture first: an album badge before new stickers, a wardrobe badge before newly opened clothes
 		const groups = [
+			{kind: 'map', label: UI.t('map'), list: lv.finds},
 			{kind: 'album', label: UI.t('newSticker'), list: lv.stickers.map((id) => ({icon: 'stickers/' + id, label: UI.t('st_' + id)}))},
 			{kind: 'wardrobe', label: UI.t('newItems'), list: lv.unlocks.map((x) => ({icon: 'w/' + x.id, label: UI.t('s_' + x.slot)}))}
 		].filter((g) => g.list.length);
@@ -454,13 +465,15 @@ window.KC = window.KC || {};
 		['pointerup', 'pointerleave', 'pointercancel', 'keyup', 'blur'].forEach((ev) => btn.addEventListener(ev, stop));
 	})();
 
-	$('shakeSw').addEventListener('click', () => {
-		S.settings.shake = !S.settings.shake;
-		S.save();
-		UI.sfx('click');
-		applySettings();
-		UI.render('settings');
-	});
+	['shake', 'voice', 'assist'].forEach((k) =>
+		$(k + 'Sw').addEventListener('click', () => {
+			S.settings[k] = !S.settings[k];
+			S.save();
+			UI.sfx('click');
+			applySettings();
+			UI.render('settings');
+		})
+	);
 
 	/* ---------- keys: Enter plays, Esc pauses or goes back, arrows browse heroes ---------- */
 	document.addEventListener('keydown', (e) => {

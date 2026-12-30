@@ -164,6 +164,7 @@
 			<div class="tabs" role="tablist"><button class="tab" role="tab" type="button" data-tab="scores" aria-selected="true"><img class="ic " src="img/ui/family.svg" alt="" draggable="false"><i data-t="scores"></i></button><button class="tab" role="tab" type="button" data-tab="map" aria-selected="false"><img class="ic " src="img/ui/map.svg" alt="" draggable="false"><i data-t="map"></i></button></div>
 			<div class="pane" data-pane="scores"><div class="fam" id="fam"></div></div>
 			<div class="pane" data-pane="map" hidden>
+				<div class="worlds" id="worlds"></div>
 				<div class="trail" id="trail"></div>
 				<p class="tcaption" id="mCaption" aria-live="polite"></p>
 			</div>
@@ -192,7 +193,7 @@
 		<div class="board">
 			<h2 class="ribbon" id="settingsTitle"><span data-t="settings"></span></h2>
 			<button class="rb sm close" data-act="back" data-ta="close" type="button"><span class="rb-face"><img class="ic " src="img/ui/close.svg" alt="" draggable="false"></span></button>
-			<div class="setlist">
+			<div class="setlist scroll">
 				<label class="srow"><img class="ic s-ic" src="img/ui/music.svg" alt="" draggable="false"><span class="s-name" data-t="music"></span><input class="slider" type="range" min="0" max="100" step="5" data-set="music"></label>
 				<label class="srow"><img class="ic s-ic" src="img/ui/sound.svg" alt="" draggable="false"><span class="s-name" data-t="sound"></span><input class="slider" type="range" min="0" max="100" step="5" data-set="sfx"></label>
 				<div class="srow" role="radiogroup" aria-labelledby="langLbl"><img class="ic s-ic" src="img/ui/globe.svg" alt="" draggable="false"><span class="s-name" id="langLbl" data-t="language"></span>
@@ -202,11 +203,19 @@
 					</div>
 				</div>
 				<div class="srow" role="radiogroup" aria-labelledby="qLbl"><img class="ic s-ic" src="img/ui/q-high.svg" alt="" draggable="false"><span class="s-name" id="qLbl" data-t="graphics"></span>
-					<div class="seg">
+					<div class="seg seg-wide">
 						<button class="chip ico" type="button" role="radio" data-q="auto" data-ta="q_auto"><img class="ic " src="img/ui/q-auto.svg" alt="" draggable="false"><i data-t="q_auto"></i></button>
+						<button class="chip ico" type="button" role="radio" data-q="ultra" data-ta="q_ultra"><img class="ic " src="img/ui/q-ultra.svg" alt="" draggable="false"><i data-t="q_ultra"></i></button>
 						<button class="chip ico" type="button" role="radio" data-q="high" data-ta="q_high"><img class="ic " src="img/ui/q-high.svg" alt="" draggable="false"><i data-t="q_high"></i></button>
+						<button class="chip ico" type="button" role="radio" data-q="medium" data-ta="q_medium"><img class="ic " src="img/ui/q-medium.svg" alt="" draggable="false"><i data-t="q_medium"></i></button>
 						<button class="chip ico" type="button" role="radio" data-q="low" data-ta="q_low"><img class="ic " src="img/ui/q-low.svg" alt="" draggable="false"><i data-t="q_low"></i></button>
 					</div>
+				</div>
+				<div class="srow"><img class="ic s-ic" src="img/ui/hearts.svg" alt="" draggable="false"><span class="s-name" id="assistLbl" data-t="assist"></span>
+					<button class="switch" type="button" role="switch" aria-labelledby="assistLbl" id="assistSw"><i><img class="ic on" src="img/ui/check.svg" alt="" draggable="false"><img class="ic off" src="img/ui/close.svg" alt="" draggable="false"></i></button>
+				</div>
+				<div class="srow"><img class="ic s-ic" src="img/ui/voice.svg" alt="" draggable="false"><span class="s-name" id="voiceLbl" data-t="voice"></span>
+					<button class="switch" type="button" role="switch" aria-labelledby="voiceLbl" id="voiceSw"><i><img class="ic on" src="img/ui/check.svg" alt="" draggable="false"><img class="ic off" src="img/ui/close.svg" alt="" draggable="false"></i></button>
 				</div>
 				<div class="srow"><img class="ic s-ic" src="img/ui/camera.svg" alt="" draggable="false"><span class="s-name" id="shakeLbl" data-t="shake"></span>
 					<button class="switch" type="button" role="switch" aria-labelledby="shakeLbl" id="shakeSw"><i><img class="ic on" src="img/ui/check.svg" alt="" draggable="false"><img class="ic off" src="img/ui/close.svg" alt="" draggable="false"></i></button>
@@ -233,6 +242,7 @@
 		<div class="hud-top">
 			<button class="rb sm" data-act="pause" data-ta="pause" type="button"><span class="rb-face"><img class="ic " src="img/ui/pause.svg" alt="" draggable="false"></span></button>
 			<div class="powers" id="powers"></div>
+			<div class="advbox"><div class="hearts" id="hearts" role="img"></div><div class="quest" id="quest" role="img" hidden></div></div>
 			<span class="grow"></span>
 			<div class="scorebox">
 				<div class="score-line"><b class="mult-badge" id="hudMult"><span class="num">x1</span></b><b class="score num" id="hudScore">0</b></div>
@@ -242,7 +252,9 @@
 				<div class="toast" id="toast" aria-live="polite"></div>
 			</div>
 		</div>
+		<div class="fork" id="fork" aria-hidden="true" hidden><div class="fk"><span class="fk-pic"></span><img class="ic fk-go" src="img/ui/arrow-left.svg" alt="" draggable="false"></div><div class="fk"><span class="fk-pic"></span><img class="ic fk-go" src="img/ui/arrow-right.svg" alt="" draggable="false"></div></div>
 		<div class="banner" id="banner" aria-live="polite"></div>
+		<div class="veil" id="gateVeil" aria-hidden="true"></div>
 		<div class="tut" id="tut" hidden aria-live="assertive">
 			<div class="tut-stage"><i class="tut-arrow" id="tutArrow"><img class="ic " src="img/ui/arrow-up.svg" alt="" draggable="false"></i><i class="tut-hand"><img class="ic " src="img/ui/hand.svg" alt="" draggable="false"></i></div>
 			<p class="tut-word" id="tutWord"></p>
@@ -299,10 +311,20 @@
 	<script src="words.js"></script>
 	<script src="js/core.js"></script>
 	<script src="js/audio.js"></script>
-	<script src="img/faces/faces.js"></script>
+	<script src="vendor/three-addons.js"></script>
+	<script src="vendor/basis.js"></script>
+	<script src="js/engine/assets.js"></script>
+	<script src="models/OrbitBoy.v2.js"></script>
+	<script src="js/orbit.js"></script>
+	<script src="assets3d/faris.js"></script>
+	<script src="js/faris.js"></script>
 	<script src="js/kids.js"></script>
+	<script src="assets3d/cat.js"></script>
 	<script src="js/cat.js"></script>
+	<script src="assets3d/env.js"></script>
+	<script src="assets3d/clouds.js"></script>
 	<script src="js/engine/look.js"></script>
+	<script src="js/engine/town.js"></script>
 	<script src="js/engine/world.js"></script>
 	<script src="js/engine/track.js"></script>
 	<script src="js/engine/obstacles.js"></script>
@@ -311,6 +333,8 @@
 	<script src="js/engine/camera.js"></script>
 	<script src="js/engine/input.js"></script>
 	<script src="js/engine/fx.js"></script>
+	<script src="js/engine/director.js"></script>
+	<script src="js/engine/adventure.js"></script>
 	<script src="js/engine/game.js"></script>
 	<script src="js/ui/store.js"></script>
 	<script src="js/ui/ui.js"></script>

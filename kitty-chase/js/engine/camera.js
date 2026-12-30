@@ -26,9 +26,11 @@
 			// need: half the street width that must fit at the runner's depth (portrait shows the far lane a little further on)
 			fb = port ? 68 : 56; need = port ? 2.5 : 3.3;
 			dist = KC.clamp(need / (Math.tan(fb * Math.PI / 360) * C.aspect), 4.7, 9); hgt = 1.3 + dist * 0.33;
-			fl = f.fly ? f.y - 0.6 : f.floor;
+			// a giant is seen from further off, a tiny runner from closer and lower
+			k = f.size || 1; k = k > 1 ? 1 + (k - 1) * 0.42 : 1 - (1 - k) * 0.42; dist *= k; hgt *= k;
+			fl = f.fly ? f.y - 0.6 : f.air ? f.y * 0.55 + 0.5 : f.floor;
 			st.cx = KC.damp(st.cx, f.x * 0.62, 7, dt); st.fl = KC.damp(st.fl, fl, f.fly ? 3 : 5.5, dt);
-			st.jy = KC.damp(st.jy, f.fly ? 0 : (f.y - f.floor) * 0.38, 9, dt);
+			st.jy = KC.damp(st.jy, f.fly || f.air ? 0 : (f.y - f.floor) * 0.38, 9, dt);
 			st.add = KC.damp(st.add, f.k * 5 + (f.boost ? 8 : 0), 3, dt); st.back = KC.damp(st.back, (f.boost ? 0.9 : 0) + (f.fly ? 1.6 : 0), 3, dt);
 			to.p.set(st.cx, st.fl + hgt + st.jy + (f.fly ? 0.5 : 0), f.z + dist + st.back);
 			to.l.set(st.cx + (f.x - st.cx) * 0.6, st.fl + 1.15 + st.jy * 0.8, f.z - (3 + dist * 0.9));
@@ -36,12 +38,16 @@
 		} else if (st.mode === 'menu') {
 			k = port ? 1.32 : 1;
 			to.p.set(f.x + Math.sin(t * 0.14) * (C.calm ? 0.3 : 1.25) + 0.35, 1.28 + Math.sin(t * 0.1) * 0.1, f.z + 4.5 * k); to.l.set(f.x, 0.74, f.z); to.f = port ? 46 : 36;
+			// C.aside: a board covers the right half (the wardrobe): kid and cat move into the free half
+			st.side = KC.damp(st.side || 0, C.aside && !port ? 1.25 : 0, 5, dt); to.p.x += st.side; to.l.x += st.side;
 		} else if (st.mode === 'showroom') {
 			k = port ? 1.3 : 1;
-			to.p.set(f.x + Math.sin(t * 0.2) * 0.3, 1.6, f.z + 5.7 * k); to.l.set(f.x, 0.98, f.z + 0.2); to.f = port ? 48 : 34;
+			to.p.set(f.x + Math.sin(t * 0.2) * 0.3, 1.6, f.z + 5.7 * k); to.l.set(f.x, port ? 0.98 : 0.66, f.z + 0.2); to.f = port ? 48 : 34;
 		} else {   // 'over': a slow swing from side to side in front of the kid and the cat (never round the back, never into a wall)
-			st.ot = (st.ot || 0) + dt; st.ang = KC.damp(st.ang, Math.sin(st.ot * (C.calm ? 0.14 : 0.3)) * 0.8, 1.4, dt); st.rad = KC.damp(st.rad, port ? 5.6 : 4.3, 1.6, dt); st.oh = KC.damp(st.oh, 1.65, 1.6, dt);
+			st.ot = (st.ot || 0) + dt; st.ang = KC.damp(st.ang, Math.sin(st.ot * (C.calm ? 0.14 : 0.3)) * 0.8, 1.4, dt); st.rad = KC.damp(st.rad, port ? 6.6 : 4.6, 1.6, dt); st.oh = KC.damp(st.oh, 1.65, 1.6, dt);
 			to.p.set(f.x + Math.sin(st.ang) * st.rad, f.y + st.oh, f.z + Math.cos(st.ang) * st.rad); to.l.set(f.x, f.y + 0.62, f.z); to.f = port ? 50 : 40;
+			// the score board covers the right half (or the bottom, in portrait): keep the cuddle in the free part
+			if (port) to.l.y -= 2.35; else { k = 1.15; to.p.x += Math.cos(st.ang) * k; to.p.z -= Math.sin(st.ang) * k; to.l.x += Math.cos(st.ang) * k; to.l.z -= Math.sin(st.ang) * k; }
 		}
 		if (st.first) { st.first = false; st.blend = 1; }
 		if (st.blend < 1) st.blend = Math.min(1, st.blend + dt / st.dur);

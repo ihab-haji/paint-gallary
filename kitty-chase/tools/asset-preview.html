@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8"><title>Kitty Chase: model viewer</title>
+<style>html,body{margin:0;height:100%;background:#9cc9e2;overflow:hidden}canvas{display:block}</style>
+<!-- ?packs=town&show=house_a,house_b  (or *)  &lod=0  &ry=-20  &rx=8  &d=1 (distance factor)  &cols=4  &tint=1 -->
+<script src="../../assets/vendor/three.min.js"></script><script src="../vendor/three-addons.js"></script><script src="../vendor/basis.js"></script>
+<script src="../js/core.js"></script><script src="../js/engine/look.js"></script><script src="../js/engine/assets.js"></script><script src="../js/engine/town.js"></script>
+<script>
+const q = new URLSearchParams(location.search), T3 = THREE, packs = (q.get('packs') || 'town').split(',');
+const load = (s) => new Promise((r, j) => { const e = document.createElement('script'); e.src = '../assets3d/' + s + '.js'; e.onload = r; e.onerror = j; document.head.append(e); });
+(async () => {
+	await Promise.all(['town_alb', 'town_nrm', 'ground_alb', 'ground_nrm', 'leaves', 'env', ...packs].map(load));
+	const r = new T3.WebGLRenderer({antialias: true}); r.setSize(innerWidth, innerHeight); r.setPixelRatio(1); r.toneMapping = T3.ACESFilmicToneMapping; r.toneMappingExposure = 0.95; r.shadowMap.enabled = true; r.shadowMap.type = T3.PCFShadowMap; document.body.append(r.domElement);
+	KC.Assets.init(r);
+	const sc = new T3.Scene(); sc.background = new T3.Color(0x9cc9e2);
+	const sun = new T3.DirectionalLight(0xffe9c8, 3.2); sun.position.set(-14, 20, 18); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, {left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 100}); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sc.add(sun, sun.target);
+	const env = KC.Look.makeEnv(r);
+	await KC.Town.load(packs); KC.Town.build(sc, 300); KC.Town.setEnv(env.texture, +q.get('env') || 0.75);
+	const names = (q.get('show') || '*') === '*' ? Object.keys(KC.Town.models) : q.get('show').split(','), cols = +q.get('cols') || names.length, m = new T3.Matrix4();
+	const A = [0xF2B98B, 0xF6D58E, 0xE9A49A, 0xF7E8CF, 0xC9D3B0, 0xA9CBD8, 0xD98462], C = [0x1F8A86, 0x2A4B73, 0x5E7F4B, 0xB5483A, 0xC98B2C];
+	let x = 0, w = 0, h = 0; const lod = +q.get('lod') || 0;
+	names.forEach((n, i) => { const s = KC.Town.size[n], W = s.max.x - s.min.x; if (i % cols === 0) x = 0; m.makeTranslation(x - s.min.x, 0, Math.floor(i / cols) * 9); KC.Town.add(n, m, A[i % 7], C[i % 5]); x += W + (+q.get('gap') || 0.6); w = Math.max(w, x); h = Math.max(h, s.max.y); });
+	KC.Town.setLods(lod ? -999 : 9999, lod > 1 ? -999 : 9999); 
+	const fl = new T3.Mesh(new T3.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new T3.MeshStandardMaterial({color: 0xd8cbb4, roughness: 1})); fl.receiveShadow = true; fl.material.envMap = env.texture; fl.material.envMapIntensity = 0.7; sc.add(fl);
+	const cam = new T3.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 500), ry = (+(q.get('ry') || -20)) * Math.PI / 180, rx = (+(q.get('rx') || 6)) * Math.PI / 180, D = Math.max(w / 2 / Math.tan(cam.fov / 2 * Math.PI / 180) / cam.aspect, h / 2 / Math.tan(cam.fov / 2 * Math.PI / 180)) * 1.12 * (+q.get('d') || 1), c = new T3.Vector3(w / 2 - 0.3 + (+q.get('x') || 0), h * 0.5 + (+q.get('y') || 0), 0);
+	cam.position.set(c.x + Math.sin(ry) * Math.cos(rx) * D, c.y + Math.sin(rx) * D, c.z + Math.cos(ry) * Math.cos(rx) * D); cam.lookAt(c); KC.Town.batches && (() => { const f = new T3.PerspectiveCamera(170, 9, 1, 9); f.position.set(c.x, 0, 1e3); KC.Town.lod(f, 1e4, 1e4); })(); sun.position.add(c); sun.target.position.copy(c);
+	KC.Look.uTime.value = 1; r.render(sc, cam); r.render(sc, cam);
+	window.__kc = {ready: true, info: {calls: r.info.render.calls, tris: r.info.render.triangles, size: Object.fromEntries(Object.entries(KC.Town.size).map(([k, b]) => [k, [b.min.toArray(), b.max.toArray()].flat().map((v) => +v.toFixed(2))]))}};
+})().catch((e) => { document.title = 'ERR ' + e.message; console.error(e.stack || e); window.__kc = {ready: true, err: String(e)}; });
+</script>

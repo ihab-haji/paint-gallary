@@ -37,6 +37,14 @@ window.KC = window.KC || {};
 	let lit = [];
 	let bannerQ = [];
 	let bannerBusy = false;
+	// the adventure row: hearts, and what is being collected in this world (or the boss's bells)
+	const QICON = {fish: 'fish', egg: 'egg', gear: 'cog', bell: 'bell'};
+	const HINT = {pit: 'arrow-up', raft: 'raft', wind: 'wind', chased: 'ball', spring: 'spring', drop: 'drop', tiny: 'tiny', giant: 'giant', maze: 'lanes', dino: 'dino', portal: 'portal', moon: 'moon', jet: 'jetpack', cart: 'cart', octo: 'octo', robot: 'robot'};
+	const BELLS = 2; // enough to win a boss over (game.js onMark)
+	let hearts = -1;
+	let quest = null;
+	let bells = -1; // -1: no boss around
+	let oops = 0;
 
 	function frame() {
 		raf = requestAnimationFrame(frame);
@@ -55,6 +63,7 @@ window.KC = window.KC || {};
 			shown.coins = coins;
 			$('hudCoins').textContent = UI().fmt(coins);
 		}
+		if (st.hearts !== hearts) heartsRow(st.hearts, st.maxHearts);
 		const mult = st.mult || 1;
 		if (mult !== shown.mult) {
 			if (shown.mult > 0) bounce($('hudMult'), 'up');
@@ -70,6 +79,84 @@ window.KC = window.KC || {};
 		});
 		powers((st.powerups || []).concat(extra));
 		raceTick(st.distance || 0);
+	}
+
+	/* ---------- the adventure: hearts, collecting, the choice of roads, first-time hints, bosses ---------- */
+	function heartsRow(n, max) {
+		const el = $('hearts');
+		const lost = n < hearts;
+		if (el.children.length !== max) el.innerHTML = Array(max).fill(UI().icon('heart')).join('');
+		[...el.children].forEach((h, i) => {
+			if (hearts >= 0 && i === (lost ? n : n - 1)) bounce(h, lost ? 'lose' : 'gain');
+			h.classList.toggle('off', i >= n);
+		});
+		el.setAttribute('aria-label', UI().t('heartsLbl') + ' ' + n + '/' + max);
+		hearts = n;
+	}
+	function questRow(pop) {
+		const el = $('quest');
+		const q = bells >= 0 ? {kind: 'bell', got: Math.min(bells, BELLS), need: BELLS} : quest;
+		el.hidden = !q;
+		if (!q) return;
+		if (el.dataset.kind !== q.kind || el.children.length !== q.need) {
+			el.dataset.kind = q.kind;
+			el.innerHTML = Array(q.need).fill(UI().icon(QICON[q.kind])).join('');
+		}
+		[...el.children].forEach((x, i) => x.classList.toggle('off', i >= q.got));
+		if (pop && q.got) bounce(el.children[q.got - 1], 'gain');
+		el.setAttribute('aria-label', UI().t('q_' + q.kind) + ' ' + q.got + '/' + q.need);
+	}
+	const say = (id, force) => KC.Audio && KC.Audio.say && KC.Audio.say(id, force);
+	// a picture, a short line for parents, and the same line spoken; it goes to the front: it is about what comes next
+	function cue(icon, key, cls) {
+		bannerQ.length = 0;
+		banner({icon, title: UI().t(key), cls: 'hint ' + (cls || ''), ms: 2600});
+		say(key, true);
+	}
+	function hint(d) {
+		if (d.id === 'behind') return cue('ball', 'h_chased', 'coral');
+		if (HINT[d.mech] && d.mech !== 'chased' && d.mech !== 'octo' && d.mech !== 'robot') cue(HINT[d.mech], 'h_' + d.mech);
+	}
+	function fork(d) {
+		const el = $('fork');
+		[...el.children].forEach((x, i) => (x.querySelector('.fk-pic').innerHTML = UI().icon('w-' + d.opts[i])));
+		el.hidden = false;
+		void el.offsetWidth;
+		el.classList.add('show');
+		bannerQ.length = 0;
+		say('v_fork_' + d.opts.join('_'), true);
+	}
+	function forkOff() {
+		$('fork').classList.remove('show');
+		setTimeout(() => ($('fork').hidden = !$('fork').classList.contains('show')), 300);
+	}
+	function realm(d) {
+		$('gateVeil').classList.remove('on');
+		forkOff();
+		bells = -1;
+		bannerQ.length = 0;
+		banner({icon: 'w-' + d.id, title: UI().t('w_' + d.id), sub: d.isNew ? UI().t('newWorld') : '', cls: d.isNew ? 'zone new' : 'zone'});
+		say('v_' + d.id, true);
+	}
+	function boss(d) {
+		if (d.id === 'dino') return;
+		if (!d.phase) {
+			bells = -1;
+			questRow();
+			banner({icon: d.win ? d.id : 'heart', title: UI().t(d.win ? 'v_bossWin' : 'v_bossLose'), cls: d.win ? 'gold hint' : 'hint'});
+			return say(d.win ? 'v_bossWin' : 'v_bossLose', true);
+		}
+		if (d.phase === 1) {
+			bells = 0;
+			questRow();
+			cue(d.id, 'h_' + d.id, 'coral');
+		} else if (d.phase === 2) cue(d.id === 'robot' ? 'bell' : d.id, 'h_' + d.id + '_2', 'coral');
+	}
+	function questDone(d) {
+		const key = 'v_' + d.kind;
+		banner({icon: d.buddy, title: UI().t(key), sub: d.buddy === 'cat' ? '' : UI().t('newFriend'), cls: 'gold hint', ms: 2800});
+		say(key, true);
+		UI().confetti({particleCount: 80, spread: 80, origin: {x: 0.5, y: 0.25}});
 	}
 
 	/* ---------- race to the best distance: the kid's face slides toward the crown ---------- */
@@ -385,6 +472,13 @@ window.KC = window.KC || {};
 		lettersStart(KC.WORDS.en['kid_' + kid] || kid);
 		raceStart();
 		hideTut();
+		hearts = bells = -1;
+		quest = null;
+		oops = 0;
+		questRow();
+		$('fork').hidden = true;
+		$('fork').classList.remove('show');
+		$('gateVeil').classList.remove('on');
 		$('hudScore').textContent = '0';
 		$('hudCoins').textContent = '0';
 		cancelAnimationFrame(raf);
@@ -393,6 +487,7 @@ window.KC = window.KC || {};
 	function stop() {
 		cancelAnimationFrame(raf);
 		raf = 0;
+		$('gateVeil').classList.remove('on');
 		hideTut();
 	}
 
@@ -407,6 +502,28 @@ window.KC = window.KC || {};
 		bus.on('challenge', challenge);
 		bus.on('catCaught', caught);
 		bus.on('bestPassed', bestPassed);
+		bus.on('quest', (d) => {
+			quest = d;
+			questRow(true);
+		});
+		bus.on('bell', (d) => {
+			if (bells < 0) return; // a last bell after the boss has gone
+			bells = d.n;
+			questRow(true);
+		});
+		bus.on('hint', hint);
+		bus.on('fork', fork);
+		bus.on('gate', () => {
+			$('gateVeil').classList.add('on');
+			forkOff();
+		});
+		bus.on('realm', realm);
+		bus.on('boss', boss);
+		bus.on('questDone', questDone);
+		bus.on('milestone', () => say('v_good' + (1 + Math.floor(Math.random() * 3))));
+		bus.on('stumble', () => say('v_oops' + (1 + (oops++ % 2))));
+		bus.on('run:start', () => say('v_go'));
+		bus.on('gameover', () => say('v_over', true));
 	}
 
 	KC.HUD = {start, stop, toast, note, banner, tutorial, wire, POWER, surprise, zone, challenge};

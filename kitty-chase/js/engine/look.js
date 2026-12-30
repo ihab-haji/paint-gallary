@@ -14,7 +14,7 @@
 		accent: [0x1aa39a, 0x26456e, 0xd9534a, 0x3f8f5a, 0xe8a628, 0x8a5fb0, 0x2f7fb5, 0xb5573a]
 	};
 	L.uTime = {value: 0};
-	L.SUN = new THREE.Vector3(-0.45, 0.85, 0.35).normalize();
+	L.SUN = new THREE.Vector3(-0.62, 0.62, 0.42).normalize();
 	L.FOG = 0xb2daf6;
 	L.EXPOSURE = 0.93;
 	L.WATER_Y = -1.3;
@@ -451,32 +451,51 @@
 	/* ---------- renderer, lights, environment ---------- */
 	L.setupRenderer = function (r) {
 		r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.CustomToneMapping; r.toneMappingExposure = L.EXPOSURE;   // ACES filmic + the grade (see GRADE); with post on, the composite pass does the same
+		if (KC.Assets) KC.Assets.init(r);
 		r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;   // r187 folded the soft filter into this one
 	};
+	// what each quality tier draws. refl: 1 = the water mirror every frame, 2 = every other frame, 0 = sky colour instead (reflScale: its size
+	// against the picture); shadow: size of the shadow map; reach: how many 48 m blocks ahead; lods: where models get simpler (metres; -1 = the finest is never used, so nothing changes shape near the runner);
+	// heroShadow: he casts a real shadow (his 130k triangles once more); without it he stands on the soft round one
+	L.TIERS = {
+		ultra: {post: true, msaa: 4, levels: 4, taps: 32, refl: 1, reflScale: 0.6, shadow: true, shadowSize: 4096, dpr: 2, reach: 6, lods: [60, 120], heroShadow: true},
+		high: {post: true, msaa: 2, levels: 3, taps: 24, refl: 2, reflScale: 0.4, shadow: true, shadowSize: 1024, dpr: 2, reach: 5, lods: [48, 100], heroShadow: true},
+		medium: {post: true, msaa: 2, levels: 3, taps: 12, refl: 2, reflScale: 0.3, shadow: true, shadowSize: 1024, dpr: 1.5, reach: 4, lods: [-1, 85], heroShadow: false},
+		low: {post: false, refl: 0, reflScale: 0, shadow: false, shadowSize: 0, dpr: 1.25, reach: 3, lods: [-1, 85], heroShadow: false}
+	};
+	L.ENV_K = 0.74;   // how strongly the sky lights the town
 	L.lights = function (scene) {
-		// a bright, airy morning: plenty of sky fill, so shadows are soft blue and never heavy
-		var hemi = new THREE.HemisphereLight(0xcfe8ff, 0xf6dfb8, 1.2), sun = new THREE.DirectionalLight(0xfff1d6, 2.25), cam = sun.shadow.camera, RANGE = 46, snap;
+		// the sky's own light comes from the environment map (warm bounce from the paving, cool blue from above); this is only a breath of fill for
+		// materials without one. The sun is the key light: low enough to rake across the fronts and throw long, readable shadows.
+		var hemi = new THREE.HemisphereLight(0xcfe8ff, 0xf6dfb8, 0.3), sun = new THREE.DirectionalLight(0xffe7c2, 3.3), cam = sun.shadow.camera, RANGE = 46, snap;
 		scene.add(hemi); scene.add(sun); scene.add(sun.target);
-		// a tight box that follows the runner: 28 m wide, 46 m along the street, on a 1024 map
-		cam.up.set(0, 0, -1); cam.left = -14; cam.right = 14; cam.bottom = -9; cam.top = RANGE - 9; cam.near = 5; cam.far = 130; cam.updateProjectionMatrix();
-		sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.035; sun.shadow.radius = 3; sun.shadow.intensity = 0.7;
+		// a tight box that follows the runner: 32 m wide, 46 m along the street
+		cam.up.set(0, 0, -1); cam.left = -13; cam.right = 19; cam.bottom = -9; cam.top = RANGE - 9; cam.near = 5; cam.far = 130; cam.updateProjectionMatrix();
+		sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 2.2; sun.shadow.intensity = 0.92;
 		return {
 			hemi: hemi, sun: sun,
-			follow: function (z) { snap = (RANGE / 1024) / Math.sqrt(1 - L.SUN.z * L.SUN.z); z = Math.round(z / snap) * snap;   // whole texels, so shadow edges do not swim
+			follow: function (z) { snap = (RANGE / sun.shadow.mapSize.x) / Math.sqrt(1 - L.SUN.z * L.SUN.z); z = Math.round(z / snap) * snap;   // whole texels, so shadow edges do not swim
 				 sun.target.position.set(0, 0, z); sun.position.set(L.SUN.x * 70, L.SUN.y * 70, z + L.SUN.z * 70); sun.target.updateMatrixWorld(); },
-			shadows: function (on) { sun.castShadow = on; }
+			shadows: function (on, size) {
+				sun.castShadow = on;
+				if (on && size && size !== sun.shadow.mapSize.x) { sun.shadow.mapSize.set(size, size); sun.shadow.radius = size / 900; if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+			}
 		};
 	};
 	// a small sky to reflect in glossy paint, coins and the heroes (only those materials get it)
+	// the light of a real clear morning (assets3d/env.js: 128 x 64 RGBE, sun removed, warm paving below), prefiltered for every roughness
+	var envData = null;
 	L.makeEnv = function (renderer) {
-		var pm = new THREE.PMREMGenerator(renderer), sc = new THREE.Scene(), g = new THREE.SphereGeometry(10, 24, 12), col = [], i, y, c = new THREE.Color(), a = new THREE.Color(), p = g.attributes.position;
-		for (i = 0; i < p.count; i++) { y = p.getY(i) / 10; if (y > 0) c.set(0xd8efff).lerp(a.set(0x5aaeea), Math.min(1, y * 1.3)); else c.set(0xd8efff).lerp(a.set(0xe8cfa0), Math.min(1, -y * 2.5)); col.push(c.r, c.g, c.b); }
-		g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-		var sky = new THREE.Mesh(g, new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.BackSide})),
-			sun = new THREE.Mesh(new THREE.SphereGeometry(1.1, 12, 8), new THREE.MeshBasicMaterial({color: new THREE.Color(14, 12.5, 10)}));
-		sun.position.copy(L.SUN).multiplyScalar(9); sc.add(sky); sc.add(sun);
-		var rt = pm.fromScene(sc, 0.03);
-		pm.dispose(); g.dispose(); sky.material.dispose(); sun.geometry.dispose(); sun.material.dispose();
+		var pm = new THREE.PMREMGenerator(renderer), n, i, k, b, t, rt;
+		if (!envData) {
+			b = KC.Assets.bytes('env'); n = 128 * 64; envData = new Float32Array(n * 4);
+			for (i = 0; i < n; i++) { k = Math.pow(2, b[i * 4 + 3] - 136); envData[i * 4] = b[i * 4] * k; envData[i * 4 + 1] = b[i * 4 + 1] * k; envData[i * 4 + 2] = b[i * 4 + 2] * k; envData[i * 4 + 3] = 1; }
+		}
+		t = new THREE.DataTexture(envData, 128, 64, THREE.RGBAFormat, THREE.FloatType);
+		t.mapping = THREE.EquirectangularReflectionMapping; t.flipY = true; t.minFilter = t.magFilter = THREE.LinearFilter; t.colorSpace = THREE.LinearSRGBColorSpace;
+		if (!renderer.extensions.has('OES_texture_float_linear')) t.minFilter = t.magFilter = THREE.NearestFilter;
+		t.needsUpdate = true;
+		rt = pm.fromEquirectangular(t); t.dispose(); pm.dispose(); L.envTex = rt.texture; if (KC.Town) KC.Town.setEnv(L.envTex, L.ENV_K);   // made anew after a lost graphics context: the town must follow
 		return rt;
 	};
 
@@ -635,9 +654,9 @@
 
 	/* ---------- time of day: k = 0 bright morning, 1 golden afternoon, 2 sunset glow. A long run drifts through them. ---------- */
 	var TOD = [
-		{dir: [-0.45, 0.85, 0.35], sun: 0xfff1d6, si: 2.25, hs: 0xcfe8ff, hg: 0xf6dfb8, hi: 1.2, top: 0x1f7fe4, mid: 0x74c2f7, hor: L.FOG},
-		{dir: [-0.72, 0.6, -0.3], sun: 0xffe2ae, si: 2.3, hs: 0xd4e6ff, hg: 0xf8dcae, hi: 1.15, top: 0x2a84e0, mid: 0x8fc8f2, hor: 0xf0dfc0},
-		{dir: [-0.42, 0.29, -0.86], sun: 0xffb877, si: 2.1, hs: 0xe9d6f2, hg: 0xf4c79a, hi: 1.1, top: 0x4f7fd0, mid: 0xf4b890, hor: 0xffd4a2}
+		{dir: [-0.62, 0.62, 0.42], sun: 0xffe9c6, si: 3.3, hs: 0xcfe8ff, hg: 0xf6dfb8, hi: 0.3, top: 0x1c6fd0, mid: 0x58b0ee, hor: 0xbfe2f4, cl: 0xffffff, cs: 0xa9c4de},
+		{dir: [-0.78, 0.46, -0.16], sun: 0xffd694, si: 3.3, hs: 0xd4e6ff, hg: 0xf8dcae, hi: 0.3, top: 0x2a78cc, mid: 0x83bfe8, hor: 0xf6e2c0, cl: 0xfff3dc, cs: 0xb9bccc},
+		{dir: [-0.42, 0.27, -0.86], sun: 0xffaa62, si: 3.0, hs: 0xe9d6f2, hg: 0xf4c79a, hi: 0.35, top: 0x4668b4, mid: 0xe9a684, hor: 0xffd09a, cl: 0xffd9b0, cs: 0xb98aa4}
 	], todC = new THREE.Color(), todD = new THREE.Color(), todV = new THREE.Vector3();
 	function todCol(out, key, i, f) { return out.set(TOD[i][key]).lerp(todD.set(TOD[i + 1][key]), f); }
 	// o: {scene, lights, mats, sky, sea, post}
@@ -646,67 +665,129 @@
 		L.SUN.set(a.dir[0], a.dir[1], a.dir[2]).lerp(todV.set(b.dir[0], b.dir[1], b.dir[2]), f).normalize();
 		todCol(o.lights.sun.color, 'sun', i, f); o.lights.sun.intensity = a.si + (b.si - a.si) * f;
 		todCol(o.lights.hemi.color, 'hs', i, f); todCol(o.lights.hemi.groundColor, 'hg', i, f); o.lights.hemi.intensity = a.hi + (b.hi - a.hi) * f;
-		u = o.sky.material.uniforms; u.uA.value = o.post ? 0 : 1; todCol(u.uTop.value, 'top', i, f); todCol(u.uMid.value, 'mid', i, f); todCol(u.uHor.value, 'hor', i, f);
+		u = o.sky.material.uniforms; u.uA.value = o.post ? 0 : 1; todCol(u.uTop.value, 'top', i, f); todCol(u.uMid.value, 'mid', i, f); todCol(u.uHor.value, 'hor', i, f); todCol(u.uCl.value, 'cl', i, f); todCol(u.uCs.value, 'cs', i, f); u.uSun.value.copy(o.lights.sun.color);
 		todCol(todC, 'hor', i, f); L.setFog(o.mats, o.scene, o.post, todC);
-		u = o.sea.material.uniforms; u.uFog.value.copy(todC); todCol(u.uSky.value, 'mid', i, f);
+		u = o.sea.material.uniforms; u.uFog.value.copy(o.post ? todC : o.scene.fog.color); todCol(u.uSky.value, 'mid', i, f); u.uSunC.value.copy(o.lights.sun.color);
 	};
 
 	/* ---------- sky ---------- */
+	// a painted gradient with real cumulus shapes in it (assets3d/clouds.js: R = sunlit, G = cover), coloured by the time of day
 	L.makeSky = function () {
+		var tex = new THREE.Texture(), img = new Image(), url = URL.createObjectURL(new Blob([KC.Assets.bytes('clouds')], {type: 'image/webp'}));
+		tex.wrapS = THREE.RepeatWrapping; tex.colorSpace = THREE.NoColorSpace; tex.anisotropy = 4;
+		L.skyReady = new Promise(function (res) { img.onload = function () { tex.image = img; tex.needsUpdate = true; URL.revokeObjectURL(url); res(); }; img.onerror = function () { res(); }; });
+		img.src = url;
 		var m = new THREE.ShaderMaterial({
 			side: THREE.BackSide, depthWrite: false, fog: false,
-			uniforms: {uTop: {value: new THREE.Color(0x3f9fe8)}, uMid: {value: new THREE.Color(0x8fcff5)}, uHor: {value: new THREE.Color(L.FOG)}, uSun: {value: new THREE.Color(0xfff2cf)}, uSunDir: {value: L.SUN}, uA: {value: 1}},
+			uniforms: {uTop: {value: new THREE.Color(0x1c6fd0)}, uMid: {value: new THREE.Color(0x58b0ee)}, uHor: {value: new THREE.Color(L.FOG)}, uCl: {value: new THREE.Color(0xffffff)}, uCs: {value: new THREE.Color(0xa9c4de)}, uSun: {value: new THREE.Color(0xfff2cf)}, uSunDir: {value: L.SUN}, uA: {value: 1}, tCl: {value: tex}, uTime: L.uTime},
 			vertexShader: 'varying vec3 vDir;\nvoid main() {\n\tvDir = position;\n\tgl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);\n\tgl_Position.z = gl_Position.w;\n}',
-			fragmentShader: 'uniform float uA; uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uHor; uniform vec3 uSun; uniform vec3 uSunDir;\nvarying vec3 vDir;\nvoid main() {\n\tvec3 d = normalize(vDir);\n\tfloat h = max(d.y, 0.0);\n\tvec3 c = mix(uHor, uMid, smoothstep(0.0, 0.11, h));\n\tc = mix(c, uTop, smoothstep(0.05, 0.5, h));\n\tfloat s = max(dot(d, uSunDir), 0.0);\n\tc += uSun * (pow(s, 6.0) * 0.16 + pow(s, 600.0) * 1.6);\n\tgl_FragColor = vec4(c, uA);   // with post on, alpha 0 marks open sky for the god-ray pass\n\t#include <tonemapping_fragment>\n\t#include <colorspace_fragment>\n}'
+			fragmentShader: ['uniform float uA; uniform float uTime; uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uHor; uniform vec3 uCl; uniform vec3 uCs; uniform vec3 uSun; uniform vec3 uSunDir; uniform sampler2D tCl;',
+				'varying vec3 vDir;',
+				'void main() {',
+				'	vec3 d = normalize(vDir); float h = max(d.y, 0.0);',
+				'	vec3 c = mix(uHor, uMid, smoothstep(0.0, 0.16, h)); c = mix(c, uTop, smoothstep(0.08, 0.62, h));',
+				'	float s = max(dot(d, uSunDir), 0.0);',
+				// the seam of the panorama lies behind the camera; derivatives come from the unbroken angle
+				'	float a = atan(d.x, d.z), u = (a + 0.9) / 6.2831853 + uTime * 0.00035, v = asin(clamp(d.y, 0.0, 1.0)) / 1.5707963;',
+				'	vec2 g = vec2(1.0 / 2048.0, 1.0 / 512.0);',
+				'	vec4 k = textureGrad(tCl, vec2(u, v), vec2(fwidth(v) * 0.25, 0.0), vec2(0.0, fwidth(v)));',
+				'	float lit = smoothstep(0.1, 0.85, k.r), cov = smoothstep(0.12, 0.8, k.g) * smoothstep(0.0, 0.045, h) * 0.96;',
+				'	vec3 cl = mix(uCs, uCl * 1.12, lit) + uSun * pow(s, 5.0) * 0.35;',
+				'	c = mix(c, mix(cl, uHor, 0.55 * smoothstep(0.24, 0.02, h)), cov);',
+				'	c += uSun * (pow(s, 6.0) * 0.14 + pow(s, 900.0) * 6.0);',
+				'	gl_FragColor = vec4(c, uA);',   // with post on, alpha 0 marks open sky for the god-ray pass
+				'	#include <tonemapping_fragment>',
+				'	#include <colorspace_fragment>',
+				'}'].join('\n')
 		});
-		var sky = new THREE.Mesh(new THREE.SphereGeometry(700, 24, 12), m);
+		var sky = new THREE.Mesh(new THREE.SphereGeometry(700, 32, 16), m);
 		sky.frustumCulled = false; sky.renderOrder = 5; sky.matrixAutoUpdate = true;
 		return sky;
 	};
 
-	/* ---------- sea: an animated toon shader. High and medium mirror the town and the boats (planar reflection, bent by the waves); low takes the sky colour instead. ---------- */
+	/* ---------- sea ---------- */
+	// a small tileable field of wave slopes: many sine waves whose periods all fit the tile, so it repeats without a seam. RG = slope, B = height
+	function waveTexture(n) {
+		var d = new Uint8Array(n * n * 4), rng = KC.rand(17), W = [], i, x, y, k, w, sx, sy, h, p;
+		for (i = 0; i < 34; i++) { k = 1 + ((rng() * rng() * 13) | 0); w = rng() * 6.283; W.push([Math.round(Math.cos(w) * k), Math.round(Math.sin(w) * k) || 1, rng() * 6.283, 1 / Math.pow(k, 1.05)]); }
+		for (y = 0; y < n; y++) for (x = 0; x < n; x++) {
+			sx = sy = h = 0;
+			for (i = 0; i < 34; i++) { w = W[i]; p = (w[0] * x + w[1] * y) / n * 6.2831853 + w[2]; k = Math.exp(Math.sin(p) - 1) * w[3]; h += k; k *= Math.cos(p); sx += k * w[0]; sy += k * w[1]; }   // exp(sin): narrow crests, wide troughs, like water
+			i = (y * n + x) * 4; d[i] = KC.clamp(128 + sx * 11, 0, 255); d[i + 1] = KC.clamp(128 + sy * 11, 0, 255); d[i + 2] = KC.clamp(h * 42, 0, 255); d[i + 3] = 255;
+		}
+		var t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+		return t;
+	}
+	// The sea knows where the shore is: uShore holds, for each 48 m block from uZ0 on, the x of the waterline and how fast the bottom falls away
+	// (metres of depth per metre), so water is clear turquoise over sand, deep blue in the open bay, and breaks in foam where it meets land.
 	L.makeSea = function (q) {
 		var m = new THREE.ShaderMaterial({
 			fog: false, defines: q === 'low' ? {} : {KC_HI: 1},
-			uniforms: {uTime: L.uTime, uDeep: {value: new THREE.Color(PAL.seaDeep)}, uSea: {value: new THREE.Color(PAL.sea)}, uLight: {value: new THREE.Color(PAL.seaLight)}, uFog: {value: new THREE.Color(L.FOG)}, uSky: {value: new THREE.Color(0x8fcff5)},
-				uFogNear: {value: 70}, uFogFar: {value: 330}, tRefl: L.refl.tex, uReflM: L.refl.m, uReflOn: L.refl.on},
-			vertexShader: 'uniform mat4 uReflM;\nvarying vec3 vW; varying vec4 vRefl;\nvoid main() {\n\tvec4 w = modelMatrix * vec4(position, 1.0);\n\tvW = w.xyz; vRefl = uReflM * w;\n\tgl_Position = projectionMatrix * viewMatrix * w;\n}',
-			fragmentShader: [
-				'uniform float uTime; uniform vec3 uDeep; uniform vec3 uSea; uniform vec3 uLight; uniform vec3 uFog; uniform vec3 uSky; uniform float uFogNear; uniform float uFogFar;',
-				'uniform sampler2D tRefl; uniform float uReflOn;',
-				'varying vec3 vW; varying vec4 vRefl;',
+			uniforms: {uTime: L.uTime, uDeep: {value: new THREE.Color(0x0a4f86)}, uSea: {value: new THREE.Color(0x12a3b4)}, uShal: {value: new THREE.Color(0x7fe3d0)}, uFog: {value: new THREE.Color(L.FOG)}, uSky: {value: new THREE.Color(0x58b0ee)}, uSunC: {value: new THREE.Color(0xffe9c6)}, uSunDir: {value: L.SUN},
+				uFogNear: {value: 70}, uFogFar: {value: 330}, tWave: {value: waveTexture(256)}, tRefl: L.refl.tex, uReflM: L.refl.m, uReflOn: L.refl.on, uZ0: {value: 0}, uShore: {value: [0, 1, 2, 3, 4, 5, 6, 7, 8].map(function () { return new THREE.Vector2(-6.4, 0.25); })}},
+			vertexShader: [
+				'uniform mat4 uReflM; uniform float uTime; varying vec3 vW; varying vec4 vRefl; varying float vD;',
 				'void main() {',
-				'\tvec2 p = vW.xz;',
-				'\tvec3 toCam = cameraPosition - vW; float d = length(toCam); vec3 V = toCam / d;',
-				'\tfloat a1 = p.x * 0.31 + uTime * 0.8, b1 = p.y * 0.23 - uTime * 0.6, a2 = p.x * 0.83 - p.y * 0.61 + uTime * 1.3;',
-				'\tfloat w1 = sin(a1) * cos(b1), w2 = sin(a2);',
-				'\tfloat h = w1 * 0.6 + w2 * 0.4;',
-				'\tvec3 c = mix(uDeep, uSea, smoothstep(-0.9, 0.7, h) * 0.75 + 0.15);',
-				'\t// the slope of the same waves, plus a fine ripple, bends the mirror',
-				'\tvec2 g = vec2(cos(a1) * cos(b1) * 0.186 + cos(a2) * 0.332, -sin(a1) * sin(b1) * 0.138 - cos(a2) * 0.244);',
-				'\tg += vec2(cos(p.x * 2.3 + p.y * 1.1 + uTime * 1.7), cos(p.y * 2.9 - p.x * 0.7 - uTime * 1.4)) * 0.22;',
-				'\tvec3 N = normalize(vec3(-g.x * 0.5, 1.0, -g.y * 0.5));',
-				'\tfloat fres = 0.03 + 0.97 * pow(1.0 - max(dot(V, N), 0.0), 4.0);',
-				'\t#ifdef KC_HI',
-				'\tvec2 q = p * 0.9 + vec2(w2, w1) * 0.55;',
-				'\tfloat r = sin(q.x * 1.7 + uTime * 0.9) + sin(q.y * 2.1 - uTime * 1.1) + sin((q.x + q.y) * 1.3 + uTime * 0.7);',
-				'\tfloat line = smoothstep(0.16, 0.0, abs(r - 1.2)) * smoothstep(120.0, 20.0, d);',
-				'\tvec3 refl = texture2D(tRefl, vRefl.xy / vRefl.w + N.xz * (0.5 / (1.0 + d * 0.03))).rgb;',
-				'\tc = mix(c, mix(uSky, refl, uReflOn), fres * mix(0.5, 0.92, uReflOn));',
-				'\tc = mix(c, uLight, line * 0.5);',
-				'\tfloat gl = smoothstep(0.9, 1.0, sin(p.x * 1.9 + w2 * 2.0 + uTime * 1.2) * sin(p.y * 1.5 - w1 * 2.0 - uTime * 0.9));',
-				'\tc += vec3(1.0, 0.97, 0.88) * gl * 2.2 * smoothstep(160.0, 30.0, d);',   // sun glints, bright enough to bloom
-				'\t#else',
-				'\tc = mix(c, uSky, fres * 0.5);',
-				'\tc = mix(c, uLight, smoothstep(0.75, 1.0, h) * 0.4);',
-				'\t#endif',
-				'\tc = mix(c, uFog, smoothstep(uFogNear, uFogFar, d));',
-				'\tgl_FragColor = vec4(c, 1.0);',
-				'\t#include <tonemapping_fragment>',
-				'\t#include <colorspace_fragment>',
+				'	vec4 w = modelMatrix * vec4(position, 1.0); float d0 = distance(w.xz, cameraPosition.xz), k = smoothstep(150.0, 30.0, d0);',
+				'	vW = w.xyz;',
+				'	w.y += k * (0.07 * sin(w.x * 0.33 + w.z * 0.21 + uTime * 0.9) + 0.05 * sin(w.z * 0.52 - w.x * 0.27 + uTime * 1.25) + 0.03 * sin(w.x * 0.9 + uTime * 1.7));',
+				'	vec4 mv = viewMatrix * w; vD = - mv.z; vec4 m0 = mv;',
+				'	' + L.BEND('mv'),
+				// where this point lies in the mirror picture: that pass bends the other way up
+				'	vec3 off = (mv.xyz - m0.xyz) * mat3(viewMatrix); vRefl = uReflM * vec4(vW.x + off.x, vW.y - off.y, vW.z + off.z, 1.0);',
+				'	gl_Position = projectionMatrix * mv;',
+				'}'].join('\n'),
+			fragmentShader: [
+				'uniform float uTime; uniform vec3 uDeep; uniform vec3 uSea; uniform vec3 uShal; uniform vec3 uFog; uniform vec3 uSky; uniform vec3 uSunC; uniform vec3 uSunDir; uniform float uFogNear; uniform float uFogFar; uniform float uZ0; uniform vec2 uShore[9];',
+				'uniform sampler2D tRefl; uniform sampler2D tWave; uniform float uReflOn;',
+				'varying vec3 vW; varying vec4 vRefl; varying float vD;',
+				'void main() {',
+				'	vec2 p = vW.xz; vec3 toCam = cameraPosition - vW; float d = length(toCam); vec3 V = toCam / d;',
+				// three layers of the same slopes at sizes and headings that never line up again
+				'	vec3 w1 = texture2D(tWave, p * 0.061 + uTime * vec2(0.011, 0.007)).xyz, w2 = texture2D(tWave, vec2(p.y, -p.x) * 0.137 + uTime * vec2(-0.017, 0.013)).xyz;',
+				'	#ifdef KC_HI',
+				'	vec3 w3 = texture2D(tWave, (p + p.yx * vec2(0.4, -0.4)) * 0.019 + uTime * vec2(0.004, -0.005)).xyz;',
+				'	#else',
+				'	vec3 w3 = w1;',
+				'	#endif',
+				'	vec2 g = (w1.xy - 0.502) * 1.1 + (w2.xy - 0.502) * 0.8 + (w3.xy - 0.502) * 0.9;',
+				'	float calm = 1.0 / (1.0 + d * 0.012); g *= mix(0.45, 1.0, calm);',
+				'	vec3 N = normalize(vec3(-g.x * 0.62, 1.0, -g.y * 0.62));',
+				// depth from the distance to the shore of this block, blended into the next
+				'	float b = clamp((uZ0 - p.y) / 48.0 - 0.5, 0.0, 7.999), bf = smoothstep(0.35, 0.65, fract(b)); int bi = int(b);',
+				'	vec2 sh = mix(uShore[bi], uShore[bi + 1], bf);',
+				'	float off = sh.x - p.x + (w3.z - 0.5) * 2.4; float dep = p.x > 5.0 ? 1.6 : max(0.0, off) * sh.y;',
+				'	float see = 1.0 - exp(- dep * (0.75 + 0.9 * (1.0 - V.y)));',   // looking along the water you see less of the bottom
+				'	vec3 c = mix(uShal, uSea, smoothstep(0.0, 0.62, see)); c = mix(c, uDeep, smoothstep(0.55, 1.0, see) * 0.92);',
+				'	c *= 0.72 + 0.5 * w3.z + 0.16 * (w1.z - 0.4);',   // broad patches of light and dark water
+				'	float body = pow(max(0.0, dot(V, -vec3(uSunDir.x, -0.25, uSunDir.z))), 2.0) * w1.z; c += uShal * body * 0.16;',
+				'	c *= mix(vec3(1.0), uSunC, 0.35);',
+				'	float nv = max(dot(V, N), 0.0), fres = 0.02 + 0.98 * pow(1.0 - nv, 5.0);',
+				'	#ifdef KC_HI',
+				'	vec2 ruv = vRefl.xy / vRefl.w + N.xz * vec2(0.10, 0.17) * mix(1.0, 0.35, smoothstep(10.0, 120.0, d));',
+				'	vec3 refl = mix(uSky, texture2D(tRefl, clamp(ruv, 0.002, 0.998)).rgb, uReflOn);',
+				'	#else',
+				'	vec3 refl = mix(uFog, uSky, smoothstep(0.0, 0.5, reflect(-V, N).y));',
+				'	#endif',
+				'	c = mix(c, refl, min(fres, 0.72));',
+				// the sun: a tight glitter path, held back from sparkling noise by widening with distance
+				'	vec3 H = normalize(V + uSunDir); float nh = max(dot(normalize(vec3(N.x * 1.5, N.y, N.z * 1.5)), H), 0.0);',
+				'	c += uSunC * (pow(nh, mix(420.0, 120.0, smoothstep(10.0, 140.0, d))) * 2.4 + pow(nh, 40.0) * 0.12) * smoothstep(300.0, 90.0, d);',
+				// foam: lace at the waterline, and long lazy swells rolling onto shallow sand
+				'	float lace = w1.z * 0.6 + w2.z * 0.7;',
+				'	float edge = p.x > 5.0 ? 0.0 : smoothstep(0.62, 0.0, off * (sh.y > 0.12 ? 1.0 : 0.45)), roll = 0.0;',
+				'	if (sh.y < 0.12 && p.x < 5.0) { float ph = off * 0.42 + uTime * 0.42 + w3.z * 1.6; roll = pow(0.5 + 0.5 * sin(ph), 14.0) * smoothstep(13.0, 1.0, off) * smoothstep(-0.2, 0.8, off); }',
+				'	float foam = smoothstep(0.62, 0.95, edge * 0.9 + roll * 0.75 + (lace - 0.62) * 0.75);',
+				'	c = mix(c, vec3(0.93, 0.98, 0.97) * mix(vec3(1.0), uSunC, 0.3), foam * 0.9);',
+				'	c = mix(c, uFog, smoothstep(uFogNear * 1.25, uFogFar * 1.7, vD));',
+				'	gl_FragColor = vec4(c, 1.0);',
+				'	#include <tonemapping_fragment>',
+				'	#include <colorspace_fragment>',
 				'}'].join('\n')
 		});
-		var g = new THREE.PlaneGeometry(1600, 1600); g.rotateX(-Math.PI / 2);
+		// rings that grow with distance: fine where the waves move and the world bends, coarse out in the haze
+		var g = new THREE.RingGeometry(0.01, 1, 72, 40), a = g.attributes.position, i, r, k;
+		for (i = 0; i < a.count; i++) { r = Math.hypot(a.getX(i), a.getY(i)); k = r > 0 ? Math.pow(r, 2.6) * 620 / r : 0; a.setXYZ(i, a.getX(i) * k, 0, -a.getY(i) * k); }
 		var sea = new THREE.Mesh(g, m);
 		sea.position.y = L.WATER_Y; sea.frustumCulled = false;
 		return sea;

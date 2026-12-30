@@ -170,6 +170,47 @@ window.KC = window.KC || {};
 	const arp = (b, t, notes, step, inst, peak, dur) => notes.forEach((m, i) => inst(b, t + i * step, m, peak, dur));
 
 	const SFX = {
+		bell: (b, t) => [0, 0.13].forEach((d) => [88, 95, 100].forEach((m, i) => bell(b, t + d, m, 0.13 - i * 0.03, 0.8))),
+		quest: (b, t) => arp(b, t, [79, 83, 86, 91], 0.055, bell, 0.13, 0.45),
+		heart: (b, t) => arp(b, t, [72, 79, 84], 0.09, marimba, 0.2, 0.4),
+		thud(b, t) {
+			tone(b, t, {f: 110, f1: 42, dur: 0.32, peak: 0.5});
+			noise(b, t, {dur: 0.2, type: 'lowpass', f: 600, f1: 150, peak: 0.35});
+		},
+		rumble(b, t) {
+			noise(b, t, {dur: 1.3, a: 0.4, type: 'lowpass', f: 160, f1: 320, peak: 0.5});
+			[0.1, 0.42, 0.72, 1].forEach((d) => tone(b, t + d, {f: 95, f1: 55, dur: 0.16, peak: 0.26}));
+		},
+		wave(b, t) {
+			noise(b, t, {dur: 1.7, a: 0.8, type: 'lowpass', f: 400, f1: 2600, peak: 0.36});
+			noise(b, t + 0.8, {dur: 1.2, a: 0.1, f: 3200, f1: 900, q: 0.7, peak: 0.16});
+		},
+		wind: (b, t) => noise(b, t, {dur: 0.8, a: 0.3, f: 500, f1: 1500, q: 4, peak: 0.42}),
+		spring(b, t) {
+			tone(b, t, {f: 170, f1: 900, dur: 0.42, a: 0.01, peak: 0.26, type: 'triangle', vib: [24, 45]});
+		},
+		portal(b, t) {
+			arp(b, t, [67, 72, 76, 79, 84, 88], 0.05, bell, 0.1, 0.6);
+			noise(b, t, {dur: 0.8, a: 0.4, f: 600, f1: 4200, q: 1.5, peak: 0.16});
+		},
+		rescue(b, t) {
+			tone(b, t, {f: 280, f1: 900, dur: 0.4, a: 0.03, peak: 0.24});
+			arp(b, t + 0.2, [79, 84, 88], 0.07, bell, 0.1, 0.35);
+		},
+		shrink: (b, t) => tone(b, t, {f: 420, f1: 1500, dur: 0.45, a: 0.02, peak: 0.2, vib: [13, 60]}),
+		grow(b, t) {
+			tone(b, t, {f: 320, f1: 90, dur: 0.55, a: 0.03, peak: 0.34, type: 'triangle', vib: [9, 14]});
+			tone(b, t + 0.5, {f: 100, f1: 50, dur: 0.25, peak: 0.4});
+		},
+		// the creatures: playful, never frightening
+		monkey: (b, t) => [0, 0.13, 0.26, 0.36, 0.46].forEach((d, i) => tone(b, t + d, {f: 520 + i * 60, f1: 860 + i * 70, dur: 0.1, a: 0.015, peak: 0.13, type: 'sawtooth', lp: 1500, lp1: 2600})),
+		robot: (b, t) => [0, 7, 3, 12, 10].forEach((n, i) => tone(b, t + i * 0.095, {f: mtof(67 + n), dur: 0.085, peak: 0.1, type: 'square', lp: 2200, lp1: 1400})),
+		roar(b, t) {
+			tone(b, t, {f: 150, f1: 260, glide: 0.25, dur: 0.85, a: 0.12, peak: 0.24, type: 'sawtooth', lp: 500, lp1: 1100, vib: [19, 14]});
+			noise(b, t + 0.05, {dur: 0.7, a: 0.2, type: 'lowpass', f: 700, f1: 300, peak: 0.16});
+		},
+		bird: (b, t) => [0, 0.16, 0.3].forEach((d, i) => tone(b, t + d, {f: 1900 + i * 240, f1: 2700 - i * 150, dur: 0.11, a: 0.02, peak: 0.07})),
+		drip: (b, t) => tone(b, t, {f: 900, f1: 1700, dur: 0.09, peak: 0.13}),
 		coin(b, t) {
 			const m = 83 + PENTA[nextStreak(t)];
 			tone(b, t, {f: mtof(m), dur: 0.09, peak: 0.16, type: 'triangle'});
@@ -306,6 +347,21 @@ window.KC = window.KC || {};
 		b.srcs.forEach((s) => s.stop(t + 0.05));
 	}
 
+	/* ---------- the world he runs in: it colours the music (key, instruments) and the air (waves, leaves, a cave) ---------- */
+	let realm = 'harbor';
+	const AIR = {harbor: 550, jungle: 1500, cave: 210};
+	const KEY_OF = {harbor: 0, jungle: -2, cave: 3};
+	const inKey = {};
+	function world(id) {
+		realm = AIR[id] ? id : 'harbor';
+		if (amb) amb.lp.frequency.setTargetAtTime(AIR[realm], g.ac.currentTime, 0.6);
+	}
+	function bars(name) {
+		const k = name === 'run' ? KEY_OF[realm] : 0;
+		if (!k) return SONGS[name].bars;
+		return (inKey[realm] = inKey[realm] || SONGS[name].bars.map((b) => ({...b, mel: b.mel.map((n) => ({...n, m: n.m + k})), chord: b.chord.map((m) => m + k)})));
+	}
+
 	/* ---------- harbour ambience: slow waves and the odd gull ---------- */
 	let amb = null;
 	function ambience(on) {
@@ -317,7 +373,7 @@ window.KC = window.KC || {};
 			src.buffer = g.noise;
 			src.loop = true;
 			const lp = ac.createBiquadFilter();
-			lp.frequency.value = 550;
+			lp.frequency.value = AIR[realm];
 			const gain = ac.createGain();
 			gain.gain.value = 0;
 			gain.gain.setTargetAtTime(0.07, ac.currentTime, 0.8);
@@ -329,10 +385,10 @@ window.KC = window.KC || {};
 			src.connect(lp).connect(gain).connect(g.sfx);
 			src.start();
 			lfo.start();
-			const me = {src, lfo, gain, nodes: [src, lp, gain, lfo, depth], timer: 0};
+			const me = {src, lp, lfo, gain, nodes: [src, lp, gain, lfo, depth], timer: 0};
 			const gull = () => {
 				me.timer = setTimeout(() => {
-					playSfx('seagull', {volume: 0.6, pan: Math.random() * 1.4 - 0.7});
+					playSfx({jungle: 'bird', cave: 'drip'}[realm] || 'seagull', {volume: 0.6, pan: Math.random() * 1.4 - 0.7});
 					gull();
 				}, 5000 + Math.random() * 9000);
 			};
@@ -406,6 +462,33 @@ window.KC = window.KC || {};
 			if (s === 7 || s === 10) wood(b, t, 0.08);
 			if (x > 0.8 && s % 2 === 1) marimba(b, t, c[(s >> 1) % 3] + 12, 0.05, 0.14);
 		},
+		// the jungle: the tune on wood, over tumbling log drums
+		jungle(b, t, s, bar, sx, x) {
+			bar.mel.filter((v) => v.at === s).forEach((v) => {
+				marimba(b, t, v.m, 0.24, 0.2 + v.len * sx * 2);
+				if (x > 0.5) marimba(b, t + 0.02, v.m - 12, 0.1, 0.25);
+			});
+			const [root, ...c] = bar.chord;
+			if (s === 0 || s === 6 || s === 10) bass(b, t, root + (s === 10 ? 7 : 0), sx * 3);
+			const log = {0: 118, 3: 158, 4: 140, 6: 118, 8: 118, 10: 176, 11: 158, 14: 140}[s];
+			if (log) tone(b, t, {f: log, f1: log * 0.72, dur: 0.15, peak: 0.26});
+			if (s % 4 === 2) c.forEach((m) => marimba(b, t, m, 0.05, 0.14));
+			shaker(b, t, s % 2 ? 0.03 + 0.03 * x : 0.07);
+			if (s === 5 || s === 13) wood(b, t, 0.1);
+		},
+		// the cave: the tune in glass bells with an echo, soft pulse underneath
+		cave(b, t, s, bar, sx, x) {
+			bar.mel.filter((v) => v.at === s).forEach((v) => {
+				bell(b, t, v.m, 0.13, 0.5 + v.len * sx * 2);
+				bell(b, t + sx * 3, v.m + 12, 0.035, 0.5);
+			});
+			const [root, ...c] = bar.chord;
+			if (s % 4 === 0) bass(b, t, root + (s === 12 ? 7 : 0), sx * 3, 0.26);
+			bell(b, t, c[s % 3] + (s % 6 > 2 ? 12 : 0), 0.028, 0.25);
+			if (s === 0 || s === 8) kick(b, t, 0.36);
+			if (x > 0.3 && s % 4 === 2) shaker(b, t, 0.06);
+			if (s === 12) clap(b, t, 0.09);
+		},
 		over(b, t, s, bar, sx) {
 			bar.mel.filter((n) => n.at === s).forEach((n) => marimba(b, t, n.m, 0.2, 0.3 + n.len * sx * 2));
 			const [root, ...c] = bar.chord;
@@ -453,7 +536,8 @@ window.KC = window.KC || {};
 		while (cue.next < until) {
 			const n = Math.floor(cue.step / 16) % s.bars.length;
 			const b = bag(cue.gain);
-			PLAY[cue.name](b, cue.next, cue.step % 16, s.bars[n], sx, intensity, n);
+			const song = bars(cue.name);
+			((cue.name === 'run' && PLAY[realm]) || PLAY[cue.name])(b, cue.next, cue.step % 16, song[n], sx, intensity, n);
 			if (!b.live) b.gain.disconnect(); // a silent step has no source to free it
 			cue.next += sx;
 			cue.step++;
@@ -485,8 +569,29 @@ window.KC = window.KC || {};
 		if (g) g.duck.gain.setTargetAtTime(1, g.ac.currentTime, 0.35);
 	}
 
+	/* ---------- the guide's voice: one recorded line at a time, audio/<lang>/<id>.mp3 (tools/make_voice.py) ---------- */
+	const line = typeof Audio === 'function' ? new Audio() : null;
+	const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+	let lineOk = false;
+	function say(id, force) {
+		const s = KC.Store && KC.Store.settings;
+		if (!line || !vol.sfx || paused || document.hidden || (s && s.voice === false)) return;
+		if (!force && !line.paused && !line.ended) return; // small talk never cuts a hint off
+		line.src = 'audio/' + ((s && s.lang) || 'ar') + '/' + id + '.mp3';
+		line.volume = vol.sfx;
+		const p = line.play();
+		if (p) p.then(() => duck(Math.min(6, line.duration || 2)), () => {}); // no clip or no tap yet: the picture says it
+	}
+
 	/* ---------- public ---------- */
 	function unlock() {
+		// tablets only let a sound start later if the same player was started by a touch once
+		if (line && !lineOk) {
+			lineOk = true;
+			line.src = SILENT;
+			const p = line.play();
+			if (p) p.catch(() => (lineOk = false));
+		}
 		if (!AC) return;
 		if (!g) {
 			try {
@@ -534,12 +639,14 @@ window.KC = window.KC || {};
 		},
 		setMusic: (v) => setVol('music', v),
 		setSfx: (v) => setVol('sfx', v),
-		say() {}, // voice removed at the user's request; kept so old callers stay safe
+		say,
+		world,
 		duck,
 		// pause: music and ambience stop, but menu clicks still work
 		suspend() {
 			if (paused) return;
 			paused = true;
+			if (line) line.pause();
 			if (!g) return;
 			g.music.gain.setTargetAtTime(0, g.ac.currentTime, 0.04);
 			ambience(ambienceOn);

@@ -1,5 +1,5 @@
-/* Kitty Chase: the two heroes, Laith and Faris, modelled and animated entirely in code (no model files).
-   Plain script. Needs THREE (r187). Exposes KC.Kids and KC.CharKit (the small character toolkit cat.js reuses).
+/* Kitty Chase: the two heroes. Laith is the supplied model OrbitBoy.glb (orbit.js); Faris is modelled and animated in code here.
+   Plain script. Needs THREE (r187) and orbit.js. Exposes KC.Kids and KC.CharKit (the small character toolkit cat.js reuses).
 
      const kid = KC.Kids.build('laith' | 'faris', {quality: 'high' | 'low'})
      scene.add(kid.root)            feet at y = 0, faces -Z, kid.height in metres
@@ -7,9 +7,9 @@
      kid.setLean(-1..1)  kid.setSpeed(k)  kid.setGrounded(bool)  kid.update(dt)  kid.dispose()
      kid.equip(['cap-blue', 'cape', 'kit-green', 'shoes-red', 'shades-red', 'pack-purple'])   wardrobe; [] = plain outfit.
                                     Ids are 'type' or 'type-colour', see KC.Kids.wardrobe. Cape and kit put the backpack away.
-     await KC.Kids.ready            the face photographs (img/faces/<id>-tex.jpg) are in their textures
+     await KC.Kids.ready            Laith's model is parsed and Faris's face photograph (img/faces/faris-tex.jpg) is in its texture
 
-   The face is the boy's own photograph projected onto a head built to his proportions; bake it again from new
+   Faris's face is his own photograph projected onto a head built to his proportions; bake it again from new
    photos with tools/kids-preview.html?bake=1.
 
    Model space (inside root) faces +Z with +X = the kid's LEFT; a wrapper turns it to face -Z.
@@ -597,33 +597,7 @@
 	// head: authored with the eyes 0.1 apart; every other number is that boy's own proportion, measured on his
 	// photograph (see tools/kids-preview.html?bake=1), then the whole head is scaled (scale) onto the body.
 	const SPEC = {
-		laith: {
-			height: 1.25,
-			hipY: 0.6, hipX: 0.05, thigh: 0.275, shin: 0.275, ankle: 0.05, thighR: [0.058, 0.048], shinR: [0.048, 0.036],
-			waist: 0.06, neckY: 0.33, shY: 0.283, shX: 0.094, upper: 0.172, fore: 0.162, armR: [0.036, 0.033, 0.028], hand: 1.1,
-			chest: {w: 0.098, d: 0.074, belly: 0.004, hem: -0.052},
-			shortsLen: 0.2, foot: 1.2,
-			skin: '#f0c3a6', skinLo: '#cf9676', blush: '#e8806c', blushAmt: 0.3,
-			shirt: '#8c1b34', shirtLo: '#6e1228', trim: '#f6f1e6', shorts: '#2a3350', shortsLo: '#1c2338', sock: '#f7f4ee',
-			shoe: '#f6f3ec', shoeAccent: '#2e9b57', sole: '#19b3a6', lace: '#ffc233',
-			pack: '#2e9b57', packLo: '#1f7a43', packTrim: '#ffc233',
-			head: {
-				scale: 0.7, cy: 0.127, cz: 0.008, rx: 0.1, ryT: 0.15, ryB: 0.168, rz: 0.128, flat: 0.5, shallow: 0.1, occ: 0.1,
-				jawY: -0.5, jaw: 0.06, jawZ: 0.08, chk: [0.07, -0.07, 0.06, 0.06, 0.004], puff: 0.004,
-				chin: [-0.15, 0.035, 0.008], noseB: 0.016, jawDrop: 0.01, socket: 0.006,
-				eyeX: 0.05, eyeY: -0.02, eyeR: 0.026, eyeW: 0.026,
-				noseY: -0.077, nose: [0.016, 0.018, 0.026], mouthY: -0.107,
-				earY: -0.055, earZ: -0.004, ear: 1.1, earFlare: 50
-			},
-			hair: {
-				color: '#17100e', hi: '#4a372b', sweep: -1, rows: 7, cols: 5, side: 1.5, reach: 0.5, wave: 0.11, curl: 1, vol: 0.034, w: 0.029, thick: 0.62, fringe: 0.35,
-				bang: {n: 5, az: [38, -48], y: [0.33, 0.22], root: [0.1, 0.55], w: 0.03, vol: 0.012},
-				lift: 0.006, topLift: 0.02, fade: 0.07,
-				line: [[0, 0.36], [35, 0.38], [58, 0.34], [72, 0.1], [84, 0.06], [98, 0.16], [125, -0.05], [150, -0.4], [180, -0.48]]
-			},
-			glasses: true,
-			number: 10, portrait: 'img/faces/laith.jpg', color: '#c2334d'
-		},
+		laith: {glb: true, portrait: 'img/faces/laith.jpg', color: '#c2334d'}, // the supplied model, see orbit.js
 		faris: {
 			height: 1.09,
 			hipY: 0.52, hipX: 0.05, thigh: 0.24, shin: 0.235, ankle: 0.045, thighR: [0.061, 0.052], shinR: [0.052, 0.039],
@@ -1314,6 +1288,8 @@
 	function build(id, opts = {}) {
 		const sp = SPEC[id];
 		if (!sp) throw new Error('KC.Kids: unknown kid ' + id);
+		if (sp.glb) return KC.Orbit.build();
+		if (id === 'faris' && KC.Faris) return KC.Faris.build(opts);
 		const hi = opts.quality !== 'low';
 		const isF = id === 'faris';
 		const mt = materials(hi);
@@ -1998,8 +1974,8 @@
 	}
 
 	KC.Kids = {
-		// resolves when both face photographs are in their textures (start them loading now, not at the first build)
-		ready: Promise.all(Object.keys(SPEC).map((id) => faceMap(id, SPEC[id].skin).userData.loaded)),
+		// resolves when Laith's model is parsed and Faris's face photograph is in its texture (both start loading now, not at the first build)
+		ready: Promise.all([KC.Orbit.ready, KC.Faris ? KC.Faris.ready : faceMap('faris', SPEC.faris.skin).userData.loaded]),
 		list: Object.keys(SPEC).map((id) => ({id, color: SPEC[id].color, portrait: SPEC[id].portrait})),
 		states: Object.keys(DEF).concat(Object.keys(ADD)),
 		// what kid.equip() understands: 'type' or 'type-colour'; types maps each type to its default colour

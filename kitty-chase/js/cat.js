@@ -1,11 +1,13 @@
-/* Kitty Chase: the family cat, a fluffy cream Himalayan with grey-brown points and big blue eyes.
-   Plain script, needs THREE and kids.js (KC.CharKit). Same shape as a kid:
+/* Kitty Chase: the family cat, a fluffy cream Himalayan with grey-brown points and big blue eyes: a sculpted, rigged model
+   (assets3d/cat.js, made by tools/blender/build_cat.py) and her animation. Load after kids.js (KC.CharKit), engine/assets.js and the model.
 
+     await KC.Cat.ready         the model is parsed
      const cat = KC.Cat.build({quality: 'high' | 'low'})
      scene.add(cat.root)        paws at y = 0, faces -Z, cat.height in metres
-     cat.play('run', {fade})    idle, run, jump, sit, happy, cuddle, peek
+     cat.play('run', {fade, duration, then})    after duration seconds she goes on with then (idle); idle, run, jump, sit, happy, cuddle, peek
      cat.setSpeed(k)  cat.setLean(v)  cat.setGrounded(b)  cat.update(dt)  cat.dispose()
-     cat.equip(['bow', 'bell'])  wardrobe; [] takes them off
+     cat.equip(['bow', 'bell'])  wardrobe (also the shop's 'cat_bow', 'cat_bell'); [] takes them off
+     cat.materials              for the engine's sky light
 
    cuddle: the torso is centred on root's origin, upright, so parent root to kid.anchors.cuddle.
    peek:   root's origin is the top of the ledge she peeks over; only head and front paws rise above y = 0. */
@@ -13,197 +15,160 @@
 	'use strict';
 	const T = window.THREE;
 	const KC = (window.KC = window.KC || {});
-	const {Rig, Mesher, Spring, Tracker, grid, loft, limb, ball, sweep, makeEye, eyeMaterial, rng, xf, clamp, lerp, smooth, gauss, V, PI, TAU, DEG} = KC.CharKit;
-
-	const CREAM = '#fffaf0';
-	const SHADE = '#f0dfc6';
-	const POINT = '#8f7868';
-	const DARK = '#6f5d52';
-	const EYE = {iris: '#55b4f0', dark: '#2573c4', glow: '#bdeeff', rim: '#123a6b', glow2: 'rgba(215,247,255,0.85)', sclera: '#dde8f1', size: 0.72, pupil: 0.5, slit: 0.62};
+	const PI = Math.PI, TAU = PI * 2, DEG = PI / 180;
+	const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+	const lerp = (a, b, t) => a + (b - a) * t;
+	const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 	// pose = one flat array; states write it, play() cross-fades it
 	const N = ['x', 'y', 'z', 'rx', 'ry', 'rz', 'len', 'cx', 'cy', 'cz', 'hx', 'hy', 'hz', 'fl0', 'fl1', 'fl2', 'fr0', 'fr1', 'fr2', 'hl0', 'hl1', 'hl2', 'hr0', 'hr1', 'hr2',
-		't0', 't1', 't2', 't3', 't4', 'tz', 'tw', 'ear', 'earTw', 'lid', 'happy', 'mouth', 'sq'];
+		't0', 't1', 't2', 't3', 't4', 'tz', 'tw', 'ear', 'earTw', 'lid', 'happy', 'mouth', 'sq', 'reach'];
 	const I = {};
 	N.forEach((n, i) => (I[n] = i));
 	const DEF = {idle: {fade: 0.3}, run: {fade: 0.18}, jump: {fade: 0.1, restart: true}, sit: {fade: 0.4}, happy: {fade: 0.3}, cuddle: {fade: 0.35}, peek: {fade: 0.2, restart: true}};
-	let furMat = null;
 
-	// a fluffy ellipsoid: lobes of fur that hang a little; amp in fractions of the radius
-	function fluff(rx, ry, rz, nu, nv, amp, fu, fv, seed) {
-		return grid(nu, nv, (u, v, o) => {
-			const az = u * TAU;
-			const el = v * PI;
-			const s = Math.pow(0.5 + 0.5 * Math.sin(az * fu + Math.sin(el * 3 + seed) * 1.4) * Math.sin(el * fv + seed), 1.7);
-			const r = 1 + amp * s * Math.sin(el);
-			o.set(Math.sin(az) * Math.sin(el) * rx * r, (-Math.cos(el) - amp * 0.6 * s * Math.sin(el)) * ry, Math.cos(az) * Math.sin(el) * rz * r);
-		});
+	/* ---------- the model ---------- */
+	if (!KC.Assets || !KC.Assets.has('cat')) return console.warn('KC.Cat: load js/engine/assets.js and assets3d/cat.js before js/cat.js'); // the engine shows its stand-in
+	let scene = null, shared = null;
+	const ready = new Promise((res, rej) => {
+		const loader = new T.GLTFLoader().setMeshoptDecoder(T.MeshoptDecoder);
+		T.MeshoptDecoder.ready.then(() => loader.parse(KC.Assets.bytes('cat').buffer, '', res, rej)).catch(rej);
+	}).then((gltf) => { scene = gltf.scene; });
+	ready.catch(() => {}); // whoever awaits it hears about it; no second, unhandled report
+
+	function canvas(size, draw) {
+		const c = document.createElement('canvas');
+		c.width = c.height = size;
+		draw(c.getContext('2d'), size);
+		const t = new T.CanvasTexture(c);
+		t.colorSpace = T.SRGBColorSpace;
+		t.flipY = false; // glTF: v runs down
+		t.anisotropy = 4;
+
+		return t;
+	}
+	const UVR = 0.5 / (112 * DEG), IR = 0.94; // texture units per radian of eyeball; the iris, in radians
+	// sky-blue iris, bright low rim, dark ring, tall oval pupil
+	function iris(g, s) {
+		const c = s / 2, R = IR * UVR * s;
+		g.fillStyle = '#eef3f6';
+		g.fillRect(0, 0, s, s);
+		let gr = g.createRadialGradient(c, c + R * 0.35, R * 0.1, c, c, R);
+		gr.addColorStop(0, '#a9e2ff');
+		gr.addColorStop(0.5, '#4fb0ee');
+		gr.addColorStop(0.84, '#2273c0');
+		gr.addColorStop(1, '#0d2f5c');
+		g.fillStyle = gr;
+		g.shadowColor = 'rgba(16,40,72,0.8)';
+		g.shadowBlur = R * 0.08;
+		g.beginPath();
+		g.arc(c, c, R * 0.98, 0, TAU);
+		g.fill();
+		g.shadowBlur = 0;
+		g.save();
+		g.clip();
+		for (let i = 0; i < 90; i++) {
+			const a = (i / 90) * TAU + Math.sin(i * 7.3) * 0.05, l = 0.62 + 0.34 * Math.abs(Math.sin(i * 3.1));
+			g.strokeStyle = i % 3 ? 'rgba(214,244,255,0.22)' : 'rgba(8,46,98,0.24)';
+			g.lineWidth = s / 240;
+			g.beginPath();
+			g.moveTo(c + Math.cos(a) * R * 0.36, c + Math.sin(a) * R * 0.42);
+			g.lineTo(c + Math.cos(a) * R * l, c + Math.sin(a) * R * l);
+			g.stroke();
+		}
+		gr = g.createLinearGradient(0, c - R, 0, c + R * 0.1);
+		gr.addColorStop(0, 'rgba(6,20,46,0.6)');
+		gr.addColorStop(1, 'rgba(6,20,46,0)');
+		g.fillStyle = gr;
+		g.fillRect(0, 0, s, s);
+		g.restore();
+		g.fillStyle = '#05070f';
+		g.beginPath();
+		g.ellipse(c, c, R * 0.42, R * 0.56, 0, 0, TAU);
+		g.fill();
+	}
+	// the catchlights: they stay put while the eye turns
+	function glints(g, s) {
+		const c = s / 2, R = IR * UVR * s;
+		g.fillStyle = '#000';
+		g.fillRect(0, 0, s, s);
+		for (const [x, y, r, a] of [[-0.32, -0.34, 0.24, 1], [0.34, 0.36, 0.11, 0.55]]) {
+			const gr = g.createRadialGradient(c + x * R, c + y * R, r * R * 0.7, c + x * R, c + y * R, r * R);
+			gr.addColorStop(0, 'rgba(255,255,255,' + a + ')');
+			gr.addColorStop(1, 'rgba(255,255,255,0)');
+			g.fillStyle = gr;
+			g.fillRect(0, 0, s, s);
+		}
+	}
+	// fine strands along every lock (v runs from root to tip); the bare skin samples the corner
+	function strands(g, s) {
+		let r = 5;
+		const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+		g.fillStyle = '#f4f4f4';
+		g.fillRect(0, 0, s, s);
+		g.filter = 'blur(1px)';
+		for (let i = 0; i < 40; i++) {
+			const x = (0.04 + 0.94 * rnd()) * s;
+			g.strokeStyle = rnd() > 0.5 ? 'rgba(255,255,255,' + (0.2 + rnd() * 0.4) + ')' : 'rgba(176,146,118,' + (0.05 + rnd() * 0.12) + ')';
+			g.lineWidth = 1 + rnd() * 5;
+			g.beginPath();
+			g.moveTo(x, s * 0.04);
+			g.quadraticCurveTo(x + (rnd() - 0.5) * 16, s * 0.5, lerp(x, s / 2, 0.3), s);
+			g.stroke();
+		}
+		g.filter = 'none';
+		g.fillStyle = '#f4f4f4';
+		g.fillRect(0, 0, s, 3);
+	}
+	// fur: light wraps round it and the outline glows a little, like down against the sky
+	const DIFFUSE = 'vec3 halfDir = normalize( directLight.direction + geometryViewDir );'; // the diffuse part starts here (three r187)
+	function furShade(m) {
+		m.onBeforeCompile = (sh) => {
+			sh.fragmentShader = sh.fragmentShader
+				.replace('#include <lights_physical_pars_fragment>', T.ShaderChunk.lights_physical_pars_fragment.replace(DIFFUSE,
+					DIFFUSE + '\n\tirradiance = saturate( ( dot( geometryNormal, directLight.direction ) + 0.3 ) / 1.3 ) * directLight.color;'))
+				.replace('#include <opaque_fragment>', 'outgoingLight += totalDiffuse * 0.55 * pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 3.0 );\n\t#include <opaque_fragment>');
+		};
+		m.customProgramCacheKey = () => 'cat-fur';
+
+		return m;
 	}
 
 	function build(opts = {}) {
-		const hi = opts.quality !== 'low';
-		const root = new T.Group();
+		if (!scene) throw new Error('KC.Cat: wait for KC.Cat.ready (assets3d/cat.js)');
+		const {Spring, Tracker, rng} = KC.CharKit;
+		const hi = !opts.quality || opts.quality === 'high' || opts.quality === 'auto';
+		shared = shared || {
+			fur: furShade(new T.MeshStandardMaterial({name: 'cat-fur', vertexColors: true, map: canvas(128, strands), roughness: 0.92, side: T.DoubleSide})),
+			bow: new T.MeshStandardMaterial({name: 'cat-bow', vertexColors: true, roughness: 0.55}),
+			bell: new T.MeshStandardMaterial({name: 'cat-bell', vertexColors: true, roughness: 0.28, metalness: 0.55}),
+			iris: canvas(512, iris), glint: canvas(256, glints)
+		};
+		const eyeMat = new T.MeshStandardMaterial({name: 'cat-eyes', map: shared.iris.clone(), roughness: 0.1, emissive: 0xffffff, emissiveMap: shared.glint, emissiveIntensity: 1.1});
+		const root = new T.Group(), bank = new T.Group(), model = T.SkeletonUtils.clone(scene);
 		root.name = 'cat';
-		const bank = new T.Group();
-		const model = new T.Group();
 		model.rotation.y = PI;
 		root.add(bank);
 		bank.add(model);
-		const rig = new Rig(model);
-		rig.bone('hips', null, 0, 0.2, -0.13);
-		rig.bone('chest', 'hips', 0, 0.01, 0.2);
-		rig.bone('hc', 'chest', 0, 0.15, 0.095);
-		const HEAD = {rx: 0.138, ry: 0.114, rz: 0.112, cy: 0.05, cz: 0.02};
-		const headZ = (x, y) => HEAD.cz + HEAD.rz * Math.sqrt(Math.max(0, 1 - (x / HEAD.rx) ** 2 - ((y - HEAD.cy) / HEAD.ry) ** 2));
-		const eyes = [];
-		const ER = 0.039;
-		for (let s = -1; s <= 1; s += 2) {
-			const n = s > 0 ? 'L' : 'R';
-			const at = V(s * 0.056, 0.06, headZ(0.056, 0.06) - ER * 0.62);
-			['eye', 'lidU', 'lidD'].forEach((b) => rig.bone(b + n, 'hc', at.x, at.y, at.z));
-			rig.b['eye' + n].rotation.order = 'YXZ';
-			rig.bone('ear' + n, 'hc', s * 0.08, 0.132, 0.0);
-			eyes.push({side: s, at, ball: rig.b['eye' + n], up: rig.b['lidU' + n], low: rig.b['lidD' + n]});
-			rig.bone('f' + n, 'chest', s * 0.066, -0.03, 0.035);
-			rig.bone('f' + n + '1', 'f' + n, 0, -0.085, 0);
-			rig.bone('h' + n, 'hips', s * 0.078, -0.02, -0.015);
-			rig.bone('h' + n + '1', 'h' + n, 0, -0.085, 0);
-		}
-		rig.bone('glint', 'hc');
-		rig.bone('jaw', 'hc', 0, -0.012, 0.1);
-		rig.bone('t0', 'hips', 0, 0.075, -0.13);
-		for (let i = 1; i < 5; i++) rig.bone('t' + i, 't' + (i - 1), 0, 0.075, 0);
-
-		const B = new Mesher(rig);
-		const E = new Mesher(rig);
-		const C = (hex) => new T.Color(hex);
-		const cCream = C(CREAM);
-		const cShade = C(SHADE);
-		const cPoint = C(POINT);
-		const cDark = C(DARK);
-		const seg = (n) => (hi ? n : Math.max(6, Math.round(n * 0.6)));
-		// fur colour: cream, warmer in the valleys between lobes and underneath
-		const fur = (rx, ry, rz, amp, point = 0) => (col, x, y, z) => {
-			const s = (Math.hypot(x / rx, y / ry, z / rz) - 1) / (amp || 1);
-			col.copy(cShade).lerp(cCream, smooth(-0.05, 0.45, s) * smooth(-ry * 1.2, -ry * 0.3, y) * 0.8 + 0.2);
-			if (point) col.lerp(cPoint, point);
-		};
-		const puff = (bone, x, y, z, rx, ry, rz, amp, fu, fv, seed, point, nu = 20, nv = 12) => {
-			const f = fur(rx, ry, rz, amp, point);
-			B.add(fluff(rx, ry, rz, seg(nu), seg(nv), amp, fu, fv, seed), (col, px, py, pz) => f(col, px - x, py - y, pz - z), bone, xf(x, y, z));
-		};
-		const tq = new T.Quaternion();
-		const tm = new T.Matrix4();
-		const down = V(0, -1, 0);
-		// a soft fur tip pointing along (dx, dy, dz): the fluff is a fringe on the outline, the volumes stay smooth
-		const tuft = (bone, x, y, z, dx, dy, dz, len, r, point = 0) => {
-			tq.setFromUnitVectors(down, V(dx, dy, dz).normalize());
-			B.add(limb(r, r * 0.3, len, seg(7), 0, 0, 2), cCream.clone().lerp(cShade, 0.2).lerp(cPoint, point), bone, tm.compose(V(x, y, z), tq, V(1, 1, 0.75)));
-		};
-		// a soft clump of fur lying on an ellipsoid (centre, radii), from direction d0 to d1: wide, rounded at the tip
-		const tipProf = (W) => (s) => W * smooth(-0.05, 0.25, s) * (s < 0.7 ? 1 : Math.sqrt(Math.max(0.03, 1 - ((s - 0.7) / 0.3) ** 2)));
-		const clump = (bone, cx, cy, cz, rx, ry, rz, d0, d1, w, lift, point = 0) => {
-			const n = hi ? 6 : 4;
-			const ring = hi ? 6 : 4;
-			const pts = [];
-			const nrm = [];
-			for (let i = 0; i <= n; i++) {
-				const s = i / n;
-				const d = d0.clone().lerp(d1, s).normalize();
-				pts.push(V(cx + d.x * rx, cy + d.y * ry, cz + d.z * rz).addScaledVector(d, 0.003 + lift * Math.sin(PI * Math.min(1, s * 0.85 + 0.1))));
-				nrm.push(d);
-			}
-			B.add(sweep(pts, nrm, tipProf(w), tipProf(w * 0.28), ring), (col, x, y, z, k) => col.copy(cShade).lerp(cCream, 0.55 + 0.45 * smooth(0, 0.6, Math.floor(k / (ring + 1)) / n)).lerp(cPoint, point), bone);
-		};
-		// body: haunches, belly, chest ruff, mane
-		puff('hips', 0, 0.035, 0.02, 0.124, 0.124, 0.152, 0.06, 4, 3, 1);
-		puff('chest', 0, 0.0, -0.085, 0.118, 0.114, 0.13, 0.05, 4, 3, 2);
-		puff('chest', 0, 0.005, 0.04, 0.13, 0.14, 0.12, 0.07, 5, 3, 3);
-		puff('chest', 0, 0.09, 0.075, 0.108, 0.092, 0.092, 0.06, 5, 3, 4, 0, 16, 10);
-		for (let i = 0; i < 7; i++) {
-			const a = lerp(-1.9, 1.9, i / 6);
-			clump('chest', 0, 0.005, 0.04, 0.13, 0.14, 0.12, V(Math.sin(a) * 0.75, 0.6, Math.cos(a) * 0.75), V(Math.sin(a * 1.08), -0.5, Math.cos(a * 1.08)), 0.056, 0.011);
-		}
-		for (let i = 0; i < 6; i++) {
-			const a = lerp(-1.6, 1.6, i / 5);
-			clump('chest', 0, 0.005, 0.04, 0.13, 0.14, 0.12, V(Math.sin(a) * 0.5, 0.85, Math.cos(a) * 0.5), V(Math.sin(a), 0.12, Math.cos(a)), 0.05, 0.016);
-		}
-		// head: wide and flat-faced, a darker mask round the nose, cheek fluff
-		const cMask = cCream.clone().lerp(cPoint, 0.8);
-		B.add(fluff(HEAD.rx, HEAD.ry, HEAD.rz, seg(30), seg(20), 0.03, 5, 3, 5), (col, x, y, z) => {
-			const m = gauss(x * x * 0.7 + (y - 0.025) ** 2 * 1.2, 0.078) * smooth(0.02, 0.07, z);
-			col.copy(cCream).lerp(cShade, 0.5 * smooth(0, -0.08, y - HEAD.cy)).lerp(cPoint, Math.min(1, 1.15 * m)).lerp(cDark, 0.5 * gauss(x * x + (y - 0.005) ** 2, 0.03) * smooth(0.06, 0.1, z));
-		}, 'hc', xf(0, HEAD.cy, HEAD.cz));
-		for (let s = -1; s <= 1; s += 2) {
-			puff('hc', s * 0.102, 0.01, 0.02, 0.064, 0.055, 0.058, 0.1, 4, 2, 6 + s, 0, 14, 9);
-			[[1, -0.1, 0.25], [0.9, -0.6, 0.25], [0.5, -1, 0.35]].forEach(([dx, dy, dz]) => clump('hc', s * 0.102, 0.01, 0.02, 0.064, 0.055, 0.058, V(s * 0.25, 0.35, 0.9), V(s * dx, dy, dz), 0.024, 0.012));
-			B.add(ball(0.025, 0.02, 0.02, 10, 7), cCream.clone().lerp(cPoint, 0.25), 'hc', xf(s * 0.021, 0.008, headZ(0.02, 0.008) - 0.004));
-			// ears: dark points, pink inside, a white tuft at the base
-			const n = s > 0 ? 'L' : 'R';
-			const ear = [{y: -0.02, rx: 0.05, rz: 0.04}, {y: 0.02, rx: 0.042, rz: 0.032}, {y: 0.055, rx: 0.027, rz: 0.021}, {y: 0.078, rx: 0.013, rz: 0.011}, {y: 0.088, rx: 0.0005, rz: 0.0005}];
-			B.add(loft(ear, seg(12), 2), (col, x, y) => col.copy(cPoint).lerp(cDark, smooth(0, 0.07, y)), 'ear' + n, xf(0, 0, 0, -0.1, 0, -s * 0.28));
-			B.add(loft(ear.map((r) => ({y: r.y, rx: r.rx * 0.62, rz: r.rz * 0.6})), seg(10), 1), '#f2aaa6', 'ear' + n, xf(-s * 0.002, 0.002, 0.02, -0.1, 0, -s * 0.28));
-			for (let i = 0; i < 2; i++) tuft('ear' + n, -s * (0.014 - i * 0.016), -0.014, 0.028, -s * (0.25 - i * 0.35), 1, 0.2, 0.034 - i * 0.004, 0.013);
-			// whiskers
-			for (let i = 0; i < 3; i++) B.add(limb(0.0019, 0.0009, 0.085 - i * 0.008, 4, 0, 0, 1), '#ffffff', 'hc', xf(s * 0.03, 0.012 - i * 0.004, 0.103, 0.25 - i * 0.16, 0, s * (1.45 + i * 0.12)));
-			// legs: short and fluffy with darker paws
-			['f', 'h'].forEach((l) => {
-				const r1 = l === 'f' ? 0.044 : 0.054;
-				B.add(limb(r1, 0.038, 0.085, seg(10), 0.004, l === 'h' ? -0.008 : 0), fur(r1, 0.085, r1, 1), l + n);
-				B.add(limb(0.038, 0.035, 0.07, seg(10)), (col, x, y) => col.copy(cCream).lerp(cPoint, 0.5 * smooth(-0.02, -0.09, y)), l + n + '1');
-				B.add(ball(0.04, 0.027, 0.05, 10, 7), cCream.clone().lerp(cPoint, 0.55), l + n + '1', xf(0, -0.068, 0.014));
-			});
-		}
-		B.add(ball(0.02, 0.016, 0.016, 8, 6), cCream.clone().lerp(cPoint, 0.2), 'hc', xf(0, -0.012, headZ(0, -0.012) - 0.006));
-		B.add(ball(0.0125, 0.009, 0.008, 8, 6), '#ef8f93', 'hc', xf(0, 0.03, headZ(0, 0.03) + 0.004));
-		// mouth: a tiny dark "w"; the jaw bone opens a pink meow
-		for (let s = -1; s <= 1; s += 2) B.add(limb(0.0028, 0.002, 0.016, 4, 0, 0, 1), cDark, 'hc', xf(0, 0.018, headZ(0, 0.018) + 0.0015, 0, 0, s * 2.2));
-		B.add(ball(0.013, 0.012, 0.006, 8, 6), '#e8757f', 'jaw', xf(0, 0, headZ(0, -0.012) - 0.1 + 0.012));
-		B.add(ball(0.016, 0.0145, 0.004, 8, 6), '#3a1418', 'jaw', xf(0, 0.001, headZ(0, -0.012) - 0.1 + 0.0095));
-		// tail: a big plume, darker towards the tip
-		const TR = [0.05, 0.07, 0.08, 0.074, 0.056];
-		TR.forEach((r, i) => {
-			// the colour runs along the whole tail, not per segment: one plume, no rings
-			B.add(fluff(r, 0.1, r, seg(16), seg(10), 0.03, 3, 2, 10 + i), (col, x, y) => col.copy(cCream).lerp(cShade, 0.3).lerp(cPoint, clamp(0.08 + 0.13 * (i + y / 0.075), 0, 0.75)), 't' + i, xf(0, 0.04, 0));
+		const b = {}, m = {}, drop = [];
+		model.traverse((o) => {
+			if (o.isBone) b[o.name] = o;
+			else if (o.isMesh) (/^(bow|bell)$/.test(o.name) || /_lod1$/.test(o.name) !== hi ? (m[o.name.replace('_lod1', '')] = o) : drop.push(o));
 		});
-		for (let k = 0; k < 4; k++) {
-			const a = (k * PI) / 2 + 0.4;
-			clump('t4', 0, 0.04, 0, TR[4], 0.1, TR[4], V(Math.cos(a), -0.2, Math.sin(a)), V(Math.cos(a) * 0.45, 0.9, Math.sin(a) * 0.45), TR[4] * 0.75, 0.008, 0.62);
+		drop.forEach((o) => o.removeFromParent());
+		m.fur.material = shared.fur;
+		m.eyes.material = eyeMat;
+		m.bow.material = shared.bow;
+		m.bell.material = shared.bell;
+		for (const n in m) {
+			m[n].castShadow = n === 'fur';
+			m[n].receiveShadow = hi && n !== 'eyes';
 		}
-
-		// happy eyes: a dark arc takes the eye's place (the eyeball and lids shrink into the head)
-		const arcs = [];
-		for (let s = -1; s <= 1; s += 2) {
-			const pts = [];
-			const nrm = [];
-			for (let i = 0; i <= 8; i++) {
-				const t = i / 4 - 1;
-				const x = s * (0.056 + t * ER * 0.9);
-				const y = 0.056 + ER * 0.4 * (1 - t * t);
-				pts.push(V(x, y, headZ(x, y) + 0.006));
-				nrm.push(V(x / HEAD.rx ** 2, (y - HEAD.cy) / HEAD.ry ** 2, (headZ(x, y) - HEAD.cz) / HEAD.rz ** 2).normalize());
-			}
-			arcs.push(rig.bone('arc' + (s > 0 ? 'L' : 'R'), 'hc', s * 0.056, 0.06, headZ(0.056, 0.06)));
-			B.add(sweep(pts, nrm, (v) => 0.0045 * Math.sqrt(Math.sin(PI * clamp(v, 0.03, 0.97))), () => 0.003, 6), '#2e221d', 'arc' + (s > 0 ? 'L' : 'R'), null, false, 'hc');
-		}
-		eyes.forEach((e) => makeEye({
-			R: ER, hi, eyes: E, skin: B, ball: e.ball.name, up: e.up.name, low: e.low.name, glintBone: 'glint', glintSpace: 'hc', at: e.at,
-			lidColor: cCream.clone().lerp(cPoint, 0.62), lidShade: cPoint, lashColor: '#2e221d'
-		}));
-		// wardrobe: a bow and a bell at the throat, folded into the chest (bone scale 0.001) until equip() asks for them
-		rig.bone('gBow', 'chest', 0, 0.05, 0.08);
-		rig.bone('gBell', 'chest', 0, 0.02, 0.08);
-		[-1, 1].forEach((s) => B.add(ball(0.032, 0.022, 0.011, 10, 6), (col, x) => col.set('#e5343a').multiplyScalar(0.7 + 0.3 * smooth(0.005, 0.04, Math.abs(x))), 'gBow', xf(s * 0.031, 0.055, 0.188, 0, -s * 0.3, s * 0.3), false, 'chest'));
-		B.add(ball(0.012, 0.014, 0.011, 8, 6), '#b8141f', 'gBow', xf(0, 0.055, 0.196), false, 'chest');
-		B.add(ball(0.019, 0.019, 0.019, 10, 8), (col, x, y) => col.set('#f2b632').multiplyScalar(0.7 + 0.3 * smooth(0.005, 0.03, y)), 'gBell', xf(0, 0.016, 0.192), false, 'chest');
-		B.add(ball(0.004, 0.011, 0.004, 6, 4), '#6b4a12', 'gBell', xf(0, 0.008, 0.2095), false, 'chest');
-		rig.finish();
-		furMat = furMat || new T.MeshStandardMaterial({vertexColors: true, roughness: 0.95});
-		const eyeMat = eyeMaterial(EYE);
-		const body = B.mesh(furMat);
-		const eyeMesh = E.mesh(eyeMat, false);
-		const b = rig.b;
-		const restLen = b.chest.position.z;
+		m.fur.frustumCulled = false; // hidden by the engine when she is away; skips the per-frame skinned bounds test
+		b.hc.attach(m.eyes);
+		b.hc.attach(m.bow);
+		b.hc.attach(m.bell);
+		const skeleton = m.fur.skeleton, restLen = b.chest.position.z, HIP = b.hips.position.clone(), SHOULDER = b.fL.position.y;
 
 		/* ----- states ----- */
 		const P = (p, k, v) => (p[I[k]] = v);
@@ -217,10 +182,11 @@
 			p[I.tw] = tw;
 		};
 		const sitBase = (p, t, th) => {
-			P(p, 'y', -0.1);
+			P(p, 'y', -0.055);
 			P(p, 'z', 0.03);
 			P(p, 'rx', -th);
 			P(p, 'len', -0.04);
+			P(p, 'reach', 0.026);
 			P(p, 'cx', -0.12);
 			P(p, 'hx', th + 0.02 + 0.03 * Math.sin(t * 1.9));
 			for (const l of ['fl', 'fr']) {
@@ -228,8 +194,8 @@
 				p[I[l + '2']] = l === 'fl' ? -0.08 : 0.08;
 			}
 			for (const l of ['hl', 'hr']) {
-				p[I[l + '0']] = -1.0 + th;
-				p[I[l + '1']] = 1.75;
+				p[I[l + '0']] = -1.2 + th;
+				p[I[l + '1']] = 1.2;
 				p[I[l + '2']] = l === 'hl' ? 0.3 : -0.3;
 			}
 			tail(p, th - 1.75, 0.15, 0.2, 0.25, 0.25, 0.1, t);
@@ -282,13 +248,13 @@
 				P(p, 'sq', 0.05 * (1 - u));
 			},
 			sit(p, t) {
-				sitBase(p, t, 0.6);
+				sitBase(p, t, 0.42);
 				P(p, 'hy', 0.2 * Math.sin(t * 0.6));
 				P(p, 'hz', 0.1 * Math.sin(t * 0.45));
 				P(p, 'earTw', Math.max(0, Math.sin(t * 1.1 + 1) - 0.94) * 7);
 			},
 			happy(p, t) {
-				sitBase(p, t, 0.6);
+				sitBase(p, t, 0.42);
 				const bnc = Math.abs(Math.sin(t * 6));
 				p[I.y] += 0.012 * bnc;
 				P(p, 'hz', 0.16 * Math.sin(t * 3));
@@ -336,22 +302,13 @@
 			}
 		};
 
-		const cur = new Float32Array(N.length);
-		const from = new Float32Array(N.length);
-		const tgt = new Float32Array(N.length);
-		let state = 'idle';
-		let stT = 0;
-		let fadeT = 1;
-		let fadeD = 0.2;
-		let lean = 0;
-		let leanTo = 0;
+		const cur = new Float32Array(N.length), from = new Float32Array(N.length), tgt = new Float32Array(N.length);
+		let state = 'idle', stT = 0, endT = 0, next = '', fadeT = 1, fadeD = 0.2, lean = 0, leanTo = 0;
 		const rnd = rng(5);
-		let blinkIn = 2;
-		let blinkT = -1;
+		let blinkIn = 2, blinkT = -1, dartIn = 1.5, dartX = 0, dartY = 0, lookX = 0, lookY = 0;
 		const tracker = new Tracker(b.hips);
 		const tailS = [0, 1, 2, 3, 4].map((i) => ({x: new Spring(120 - i * 14, 8), z: new Spring(110 - i * 13, 7)}));
 		const earS = new Spring(260, 12);
-		const tris = (body.geometry.index.count + eyeMesh.geometry.index.count) / 3;
 		// [upper bone, lower bone, side, pose slots] so apply() builds no strings
 		const legs = [[b.fL, b.fL1, 1, I.fl0, I.fl1, I.fl2], [b.fR, b.fR1, -1, I.fr0, I.fr1, I.fr2], [b.hL, b.hL1, 1, I.hl0, I.hl1, I.hl2], [b.hR, b.hR1, -1, I.hr0, I.hr1, I.hr2]];
 		const TI = [I.t0, I.t1, I.t2, I.t3, I.t4];
@@ -359,11 +316,12 @@
 
 		function apply(dt) {
 			const p = cur;
-			b.hips.position.set(p[I.x], 0.2 + p[I.y], -0.13 + p[I.z]);
+			b.hips.position.set(p[I.x], HIP.y + p[I.y], HIP.z + p[I.z]);
 			b.hips.rotation.set(p[I.rx], p[I.ry], p[I.rz]);
 			b.chest.position.z = restLen + p[I.len];
 			b.chest.rotation.set(p[I.cx], p[I.cy], p[I.cz]);
 			b.hc.rotation.set(p[I.hx], p[I.hy], p[I.hz]);
+			b.fL.position.y = b.fR.position.y = SHOULDER - p[I.reach]; // sitting: the front legs stretch to the ground
 			for (let i = 0; i < 4; i++) {
 				const g = legs[i];
 				g[0].rotation.set(p[g[3]], 0, g[2] * p[g[5]]);
@@ -388,7 +346,7 @@
 			const es = earS.step(dt, -ay * 1.2, 0.5);
 			b.earL.rotation.set(p[I.ear] + es * 0.6, 0, p[I.earTw] * 0.25 + es * 0.3);
 			b.earR.rotation.set(p[I.ear] + es * 0.6, 0, -es * 0.3);
-			// face
+			// face: blinks, little eye darts, eyes that lead the head
 			blinkIn -= dt;
 			if (blinkIn <= 0 && blinkT < 0) {
 				blinkT = 0;
@@ -400,28 +358,33 @@
 				if (blinkT >= 0.2) blinkT = -1;
 				else blink = Math.sin((PI * blinkT) / 0.2);
 			}
-			const happy = p[I.happy];
-			const upA = lerp(lerp(42 + p[I.lid], 22, happy), -15, blink);
-			const arcK = smooth(0.45, 0.9, happy);
-			const eyeK = Math.max(0.001, 1 - arcK);
-			const lowA = lerp(lerp(-46, 27, happy), Math.max(lerp(-46, 27, happy), -18), blink);
-			for (let i = 0; i < 2; i++) {
-				eyes[i].up.scale.setScalar(eyeK);
-				eyes[i].low.scale.setScalar(eyeK);
-				eyes[i].ball.scale.setScalar(eyeK);
-				arcs[i].scale.setScalar(Math.max(0.001, arcK));
-				eyes[i].up.rotation.x = -upA * DEG;
-				eyes[i].low.rotation.x = -lowA * DEG;
-				eyes[i].ball.rotation.set(0, eyes[i].side * 0.03, 0);
+			dartIn -= dt;
+			if (dartIn <= 0) {
+				dartIn = 0.8 + rnd() * 2.6;
+				dartX = (rnd() - 0.5) * 0.22;
+				dartY = (rnd() - 0.5) * 0.08;
 			}
-			b.glint.scale.setScalar(Math.max(0.001, 1 - Math.max(happy, blink) * 1.2));
+			const k = 1 - Math.exp(-dt * 24);
+			lookX += (dartX + p[I.hy] * 0.5 - lookX) * k;
+			lookY += (dartY - lookY) * k;
+			eyeMat.map.offset.set(-lookX * UVR, lookY * UVR);
+			// happy: the lower lids push up until the eyes are two smiling arcs
+			const happy = smooth(0, 1, p[I.happy]);
+			const upA = lerp(lerp(40 + p[I.lid], 13, happy), -14, blink * (1 - happy));
+			const lowA = lerp(lerp(-43, 16, happy), -11, blink * (1 - happy));
+			b.lidUL.rotation.x = b.lidUR.rotation.x = -upA * DEG;
+			b.lidDL.rotation.x = b.lidDR.rotation.x = -lowA * DEG;
 			b.jaw.scale.set(1, Math.max(0.02, p[I.mouth]), 1);
+			b.jaw.position.z = JAWZ - 0.012 * (1 - smooth(0, 0.12, p[I.mouth])); // shut: gone behind the lips
 		}
+		const JAWZ = b.jaw.position.z;
 
+		const base = (m.fur.geometry.index.count + m.eyes.geometry.index.count) / 3;
 		const api = {
 			id: 'cat', root, height: 0.56,
 			anchors: {head: b.hc, chest: b.chest},
-			info: {triangles: tris, meshes: 2, bones: rig.bones.length},
+			materials: [shared.fur, eyeMat, shared.bow, shared.bell],
+			info: {triangles: base, meshes: 2, bones: skeleton.bones.length},
 			get state() {
 				return state;
 			},
@@ -433,6 +396,8 @@
 				fadeT = fadeD > 0 ? 0 : 1;
 				state = name;
 				stT = 0;
+				endT = (o && o.duration) || 0;
+				next = (o && o.then) || 'idle';
 
 				return api;
 			},
@@ -446,6 +411,7 @@
 			update(dt) {
 				dt = clamp(dt || 0, 0, 0.1);
 				stT += dt;
+				if (endT && stT >= endT) api.play(next);
 				phase = (phase + dt * 2.7 * (0.6 + 0.4 * speed)) % 1;
 				tgt.fill(0);
 				ST[state](tgt, stT);
@@ -456,23 +422,21 @@
 				} else cur.set(tgt);
 				apply(dt);
 			},
-			// wardrobe: any of 'bow', 'bell'; an empty list takes them off
 			equip(items) {
-				const has = (n) => !!items && items.indexOf(n) >= 0;
-				b.gBow.scale.setScalar(has('bow') ? 1 : 0.001);
-				b.gBell.scale.setScalar(has('bell') ? 1 : 0.001);
+				const has = (n) => !!items && items.some((it) => String(it).split(/[-_]/).indexOf(n) >= 0);
 				api.gear = ['bow', 'bell'].filter(has);
+				m.bow.visible = has('bow');
+				m.bell.visible = has('bell');
+				api.info.triangles = base + api.gear.reduce((a, n) => a + m[n].geometry.index.count / 3, 0);
+				api.info.meshes = 2 + api.gear.length;
 
 				return api;
 			},
 			dispose() {
-				if (root.parent) root.parent.remove(root);
-				body.geometry.dispose();
-				eyeMesh.geometry.dispose();
+				root.removeFromParent();
 				eyeMat.map.dispose();
-				eyeMat.emissiveMap.dispose();
 				eyeMat.dispose();
-				rig.skeleton.dispose();
+				skeleton.dispose(); // vertices, fur and shared textures stay for the next build
 			}
 		};
 		api.equip(opts.wear);
@@ -481,5 +445,5 @@
 		return api;
 	}
 
-	KC.Cat = {states: Object.keys(DEF), wardrobe: ['bow', 'bell'], build};
+	KC.Cat = {states: Object.keys(DEF), wardrobe: ['bow', 'bell'], ready, build};
 })();

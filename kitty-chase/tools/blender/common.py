@@ -1,4 +1,4 @@
-"""Shared helpers for the Kitty Chase character pipeline (run inside Blender: blender -b --python build_kid.py -- laith).
+"""Shared helpers for the Kitty Chase character pipeline (run inside Blender: blender -b --python build_faris.py, build_cat.py).
 MPFB2 (the MakeHuman add-on) supplies the CC0 base human, rig and assets; see LICENSES.md."""
 import bpy, os, sys, math, json, addon_utils
 import numpy as np

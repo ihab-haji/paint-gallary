@@ -30,8 +30,9 @@
 	var q = new URLSearchParams(location.search), scripts = [], i = 0;
 	if (q.get('bare')) document.body.className = 'bare';
 	if (q.get('audio')) scripts.push('../js/audio.js');
-	if (!q.get('stub')) scripts.push('../img/faces/faces.js', '../js/kids.js', '../js/cat.js');
-	['look', 'world', 'track', 'obstacles', 'pickups', 'player', 'camera', 'input', 'fx', 'game'].forEach(function (n) { scripts.push('../js/engine/' + n + '.js'); });
+	if (!q.get('stub')) scripts.push('../models/OrbitBoy.v2.js', '../js/orbit.js', '../assets3d/faris.js', '../js/faris.js', '../js/kids.js', '../assets3d/cat.js', '../js/cat.js');
+	scripts.unshift('../vendor/three-addons.js', '../vendor/basis.js', '../js/engine/assets.js', '../assets3d/env.js', '../assets3d/clouds.js');
+	['look', 'town', 'world', 'track', 'obstacles', 'pickups', 'player', 'camera', 'input', 'fx', 'director', 'adventure', 'game'].forEach(function (n) { scripts.push('../js/engine/' + n + '.js'); });
 	// kids.js and cat.js are optional: a script that fails to load is skipped and the engine falls back to its stub
 	(function next() {
 		if (i >= scripts.length) return boot();
@@ -39,7 +40,7 @@
 	})();
 	function boot() {
 		var G = KC.Game, dbg = document.getElementById('dbg'), bar = document.getElementById('bar'), events = {}, frames = 0, last = performance.now(), fps = 0, worst = 0, prevT = last, opt = {};
-		['autoplay', 'stub', 'dist', 'speed', 'only', 'power', 'seed', 'tod', 'surprise', 'gift', 'chase', 'best', 'event'].forEach(function (k) { if (q.get(k)) opt[k] = q.get(k); });
+		['autoplay', 'stub', 'dist', 'speed', 'only', 'power', 'seed', 'tod', 'surprise', 'gift', 'chase', 'best', 'event', 'realm', 'ch', 'skill', 'classic'].forEach(function (k) { if (q.get(k)) opt[k] = q.get(k); });
 		if (q.get('tutorial') !== null) opt.tutorial = q.get('tutorial') === '1';
 		opt.noAutoPause = !!q.get('autoplay');
 		['run:start', 'coin', 'powerup:start', 'powerup:end', 'nearmiss', 'stumble', 'crash', 'jump', 'slide', 'lane', 'land', 'milestone', 'catspot', 'mult', 'pause', 'resume', 'tutorial', 'gameover', 'load:done', 'surprise', 'zone', 'faster', 'mechanic', 'challenge', 'catCaught', 'bestPassed'].forEach(function (n) {
@@ -64,9 +65,8 @@
 		(function tick(now) {
 			requestAnimationFrame(tick);
 			var d = now - prevT; prevT = now; if (d > worst) worst = d;
-			frames++;
 			if (now - last < 500) return;
-			fps = frames * 1000 / (now - last); frames = 0; last = now;
+			fps = ((G.debug.frame || 0) - frames) * 1000 / (now - last); frames = G.debug.frame || 0; last = now;
 			if (!window.__kc.ready) return;
 			var o = G.info(), s = G.stats;
 			dbg.textContent = fps.toFixed(0) + ' fps  ' + o.frameMs.toFixed(1) + ' ms (worst ' + worst.toFixed(0) + ')\n' + o.calls + ' calls  ' + (o.tris / 1000).toFixed(1) + 'k tris\n' +

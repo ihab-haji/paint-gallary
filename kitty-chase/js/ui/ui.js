@@ -73,6 +73,7 @@ window.KC = window.KC || {};
 		UI.prevScreen = prev;
 		UI.screen = id;
 		document.body.dataset.screen = id;
+		if (KC.Cam) KC.Cam.aside = id === 'wardrobe';   // the board takes half of a wide screen: the hero steps into the other half
 		document.body.classList.toggle('dim', (PANELS.includes(id) && id !== 'wardrobe') || id === 'pause');
 		if (UI.tab && next.querySelector('.tabs')) UI.tab(id);
 		if (RENDER[id]) RENDER[id]();
@@ -333,7 +334,7 @@ window.KC = window.KC || {};
 			const s = S().settings;
 			document.querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.lang === s.lang)));
 			document.querySelectorAll('[data-q]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.q === s.quality)));
-			$('shakeSw').setAttribute('aria-checked', String(!!s.shake));
+			['shake', 'voice', 'assist'].forEach((k) => $(k + 'Sw').setAttribute('aria-checked', String(!!s[k])));
 			syncSliders();
 		},
 

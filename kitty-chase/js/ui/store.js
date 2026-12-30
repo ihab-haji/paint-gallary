@@ -70,7 +70,11 @@ window.KC = window.KC || {};
 		{id: 'a_shop', icon: 'wardrobe', test: (s) => s.stats.bought >= 1},
 		{id: 'a_level5', icon: 'star', test: (s) => levelOf(s.xp).level >= 5},
 		{id: 'a_daily3', icon: 'calendar', test: (s) => s.daily.streak >= 3},
-		{id: 'a_zones', icon: 'map', test: (s) => Object.values(s.zones).some((z) => Object.keys(z).length >= 5)}
+		{id: 'a_zones', icon: 'map', test: (s) => Object.values(s.zones).some((z) => Object.keys(z).length >= 5)},
+		{id: 'a_worlds', icon: 'w-jungle', test: (s) => Object.values(s.adv).some((a) => Object.keys(a.worlds).length >= 3)},
+		{id: 'a_friends', icon: 'egg', test: (s) => Object.values(s.adv).some((a) => a.buddies.length >= 2)},
+		{id: 'a_octo', icon: 'octo', test: (s) => Object.values(s.adv).some((a) => a.bosses.octo)},
+		{id: 'a_robot', icon: 'robot', test: (s) => Object.values(s.adv).some((a) => a.bosses.robot)}
 	];
 	const GIFT = [50, 75, 100, 125, 150, 200, 300];
 
@@ -114,7 +118,7 @@ window.KC = window.KC || {};
 	const dailyPay = (day) => (day === 7 ? 700 : day === 3 ? 300 : 100); // day = 1..7 of the streak week
 
 	const fresh = () => ({
-		settings: {music: 0.7, sfx: 0.9, lang: 'ar', quality: 'auto', shake: true},
+		settings: {music: 0.7, sfx: 0.9, lang: 'ar', quality: 'auto', shake: true, voice: true, assist: false},
 		kid: 'laith',
 		best: {},
 		coins: 0,
@@ -130,7 +134,8 @@ window.KC = window.KC || {};
 		daily: {day: '', list: [], streak: 0, last: ''},
 		zones: {},
 		bestDist: {},
-		gift: {last: '', streak: 0}
+		gift: {last: '', streak: 0},
+		adv: {} // per kid: what KC.Game.adventure() learned and unlocked
 	});
 
 	function makeSet(n) {
@@ -441,7 +446,7 @@ window.KC = window.KC || {};
 	}
 
 	// KC.Store.kid, KC.Store.settings, ... read and write the saved data directly
-	['settings', 'kid', 'best', 'coins', 'missions', 'achievements', 'tutorialDone', 'stats', 'runs', 'gift', 'stickers', 'xp', 'owned', 'equipped', 'zones', 'bestDist'].forEach((k) =>
+	['settings', 'kid', 'best', 'coins', 'missions', 'achievements', 'tutorialDone', 'stats', 'runs', 'gift', 'stickers', 'xp', 'owned', 'equipped', 'zones', 'bestDist', 'adv'].forEach((k) =>
 		Object.defineProperty(Store, k, {
 			enumerable: true,
 			get: () => data[k],
