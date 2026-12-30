@@ -86,6 +86,24 @@
         ],
         "createdAt": "2026-11-13T20:38:54.771Z",
         "reason": "false positive: rotated square forming the hint bubble's tail"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "kitty-chase/kc.css"
+        ],
+        "createdAt": "2026-12-30T13:46:04.487Z",
+        "reason": "Claude triage: flagged rules are horizontal inset bevel lips (top/bottom inner shading) on glossy toy buttons, boards, ribbons and bar tracks, plus a progress-fill edge; the brief asks for bevels and real depth; no side-accent borders exist"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "kitty-chase/index.html"
+        ],
+        "createdAt": "2026-12-30T13:46:04.487Z",
+        "reason": "Claude triage: flagged rules are horizontal inset bevel lips (top/bottom inner shading) on glossy toy buttons, boards, ribbons and bar tracks, plus a progress-fill edge; the brief asks for bevels and real depth; no side-accent borders exist"
       }
     ]
   }

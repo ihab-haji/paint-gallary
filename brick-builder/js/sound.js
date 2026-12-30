@@ -1,9 +1,8 @@
-/* Brick Builder: sound. Everything is made with Web Audio (no sound files) except the recorded voice.
+/* Brick Builder: sound. Everything is made with Web Audio (no sound files). There is no spoken voice: bricks, toys and music only.
      BB.Sound.sfx.snap()        the "click" of a brick going on: a hard plastic tick, a tiny second tick, a low thock
      BB.Sound.sfx.<name>()      pick, rattle, boing, whoosh, pop, fanfare, tap, swish, vroom, quack, blastoff
      BB.Sound.music(on, menu)   a soft marimba tune
-     BB.Sound.say(key)          a recorded sentence from words.js (SAY); the device voice as a last resort
-   Sound on/off and the language are shared with the rest of the app; music, voice and volume are this game's own. */
+   Sound on/off and the language are shared with the rest of the app; music is this game's own. */
 (function () {
 	'use strict';
 	const BB = (window.BB = window.BB || {});
@@ -26,10 +25,9 @@
 	const state = {
 		sound: read('paint-sound') !== 'off',
 		music: read('bb-music') !== 'off',
-		voice: read('bb-voice') !== 'off',
 		lang: read('paint-lang-v2') || 'ar'
 	};
-	const A = {ctx: null, master: null, sfx: null, music: null, voice: null, noise: null, timer: 0, step: 0, next: 0, playing: false, menu: false};
+	const A = {ctx: null, master: null, sfx: null, music: null, noise: null, timer: 0, step: 0, next: 0, playing: false, menu: false};
 	const rnd = (a, b) => a + Math.random() * (b - a);
 
 	function ctx() {
@@ -50,9 +48,6 @@
 			A.music = A.ctx.createGain();
 			A.music.gain.value = 0;
 			A.music.connect(comp);
-			A.voice = A.ctx.createGain();
-			A.voice.gain.value = 1.2;
-			A.voice.connect(A.master);
 			A.noise = A.ctx.createBuffer(1, A.ctx.sampleRate, A.ctx.sampleRate);
 			const d = A.noise.getChannelData(0);
 			for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -178,6 +173,54 @@
 		ding() {
 			tone(1319, {type: 'sine', dur: 0.5, vol: 0.2});
 			tone(1976, {type: 'sine', at: 0.05, dur: 0.4, vol: 0.1});
+		},
+		// the toys' own voices
+		horn(pitch = 1) {
+			[0, 0.3].forEach((at) => {
+				tone(392 * pitch, {type: 'square', at, dur: 0.24, vol: 0.09});
+				tone(494 * pitch, {type: 'square', at, dur: 0.24, vol: 0.07});
+			});
+		},
+		toot() {
+			tone(880, {type: 'triangle', dur: 0.55, vol: 0.18, attack: 0.03});
+			tone(1109, {type: 'triangle', dur: 0.55, vol: 0.14, attack: 0.03});
+			noise({dur: 0.5, vol: 0.05, type: 'highpass', freq: 3000});
+		},
+		siren() {
+			for (let i = 0; i < 4; i++) tone(i % 2 ? 660 : 880, {type: 'square', at: i * 0.24, dur: 0.22, vol: 0.08});
+		},
+		roar() {
+			tone(170, {type: 'sawtooth', dur: 0.8, vol: 0.2, to: 70, attack: 0.05});
+			noise({dur: 0.8, vol: 0.16, type: 'lowpass', freq: 900, to: 200});
+		},
+		beep(pitch = 1) {
+			tone(880 * pitch, {type: 'square', dur: 0.12, vol: 0.09});
+			tone(1320 * pitch, {type: 'square', at: 0.14, dur: 0.1, vol: 0.07});
+		},
+		stomp() {
+			tone(95, {type: 'sine', dur: 0.12, vol: 0.24, to: 50});
+			noise({dur: 0.05, vol: 0.1, type: 'lowpass', freq: 500});
+		},
+		splash() {
+			noise({dur: 0.5, vol: 0.2, type: 'bandpass', freq: 1800, to: 500, q: 0.8});
+		},
+		knock() {
+			[0, 0.17, 0.34].forEach((at) => {
+				tone(190, {type: 'sine', at, dur: 0.07, vol: 0.3, to: 90});
+				noise({at, dur: 0.03, vol: 0.14, type: 'lowpass', freq: 1200});
+			});
+		},
+		// a star collected: each one a step higher up the scale
+		star(n = 1) {
+			const f = 880 * Math.pow(2, SCALE[(n - 1) % SCALE.length] / 12);
+			tone(f, {type: 'sine', dur: 0.25, vol: 0.2});
+			tone(f * 2, {type: 'sine', at: 0.06, dur: 0.3, vol: 0.1});
+		},
+		// one bar of the xylophone tower
+		note(i = 0) {
+			const f = 523.25 * Math.pow(2, SCALE[i % SCALE.length] / 12);
+			tone(f, {type: 'sine', dur: 0.55, vol: 0.3});
+			tone(f * 4, {type: 'sine', dur: 0.07, vol: 0.08});
 		}
 	};
 	Object.keys(sfx).forEach((k) => {
@@ -236,108 +279,8 @@
 		}
 	}
 
-	/* ---------- the voice ---------- */
-	const CLIPS = () => (state.lang === 'ar' ? window.BB_VOICE_AR : window.BB_VOICE_EN) || {};
-	const HTTP = location.protocol.startsWith('http');
-	const buffers = new Map();
-	const voice = {id: 0, node: null};
-
-	function clipBuffer(url) {
-		if (!buffers.has(url)) {
-			const ac = ctx();
-			const load = fetch(url)
-				.then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
-				.then((data) => new Promise((done, fail) => ac.decodeAudioData(data, done, fail)));
-			load.catch(() => buffers.delete(url));
-			buffers.set(url, load);
-		}
-
-		return buffers.get(url);
-	}
-
-	function stopVoice() {
-		voice.id++;
-		try {
-			if (voice.node) voice.node.stop ? voice.node.stop() : voice.node.pause();
-		} catch (err) {
-			/* already finished */
-		}
-		voice.node = null;
-		if ('speechSynthesis' in window) speechSynthesis.cancel();
-	}
-
-	function deviceSpeak(text) {
-		if (!('speechSynthesis' in window)) return;
-		try {
-			const all = speechSynthesis.getVoices();
-			const v = state.lang === 'ar' ? all.find((x) => /^ar/i.test(x.lang)) : all.find((x) => /^en/i.test(x.lang));
-			const u = new SpeechSynthesisUtterance(text);
-			u.lang = v ? v.lang : state.lang === 'ar' ? 'ar-SA' : 'en-US';
-			if (v) u.voice = v;
-			u.rate = 0.92;
-			speechSynthesis.speak(u);
-		} catch (err) {
-			/* no voice on this device */
-		}
-	}
-
-	function duck(seconds) {
-		const ac = A.ctx;
-		if (!ac || !A.playing) return;
-		const g = A.music.gain;
-		const level = A.menu ? 0.32 : 0.22;
-		g.cancelScheduledValues(ac.currentTime);
-		g.setTargetAtTime(0.06, ac.currentTime, 0.08);
-		g.setTargetAtTime(level, ac.currentTime + seconds, 0.4);
-	}
-
-	function say(key) {
-		if (!state.voice) return;
-		const text = window.BB_WORDS.SAY[state.lang][key];
-		if (!text) return;
-		stopVoice();
-		const id = voice.id;
-		const clip = CLIPS()[text];
-		if (!clip) {
-			deviceSpeak(text);
-
-			return;
-		}
-		const url = `audio/${state.lang}/${clip}.mp3`;
-		const playElement = () => {
-			if (id !== voice.id) return;
-			const el = new Audio(url);
-			voice.node = el;
-			el.play().catch(() => {});
-		};
-		duck(1.8);
-		if (!HTTP || !A.ctx) {
-			playElement();
-
-			return;
-		}
-		clipBuffer(url)
-			.then((buffer) => {
-				if (id !== voice.id) return;
-				const src = A.ctx.createBufferSource();
-				src.buffer = buffer;
-				src.connect(A.voice);
-				src.start();
-				voice.node = src;
-			})
-			.catch(playElement);
-	}
-
-	function preload() {
-		if (!HTTP || !A.ctx) return;
-		const map = CLIPS();
-		Object.values(window.BB_WORDS.SAY[state.lang]).forEach((text) => {
-			if (map[text]) clipBuffer(`audio/${state.lang}/${map[text]}.mp3`).catch(() => {});
-		});
-	}
-
 	BB.Sound = {
-		state, sfx, say, stopVoice, preload, music,
+		state, sfx, music,
 		toggle(name) {
 			state[name] = !state[name];
 			if (name === 'sound') {
@@ -348,18 +291,12 @@
 				write('bb-music', state.music ? 'on' : 'off');
 				music(true, A.menu);
 			}
-			if (name === 'voice') {
-				write('bb-voice', state.voice ? 'on' : 'off');
-				if (!state.voice) stopVoice();
-			}
 
 			return state[name];
 		},
 		setLang(l) {
 			state.lang = l;
 			write('paint-lang-v2', l);
-			stopVoice();
-			preload();
 		}
 	};
 })();

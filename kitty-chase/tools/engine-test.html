@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kitty Chase: engine test</title>
+<style>
+	html, body { margin: 0; height: 100%; background: #cfe8f7; overflow: hidden; font: 12px/1.35 ui-monospace, Menlo, monospace; color: #fff; }
+	#stage { position: fixed; inset: 0; }
+	#dbg { position: fixed; left: 6px; top: 6px; background: rgba(16, 32, 48, .72); padding: 6px 8px; border-radius: 8px; white-space: pre; pointer-events: none; z-index: 3; }
+	#bar { position: fixed; left: 6px; bottom: 6px; display: flex; flex-wrap: wrap; gap: 4px; z-index: 3; max-width: calc(100% - 12px); }
+	button { font: inherit; padding: 6px 9px; border-radius: 8px; border: 0; background: rgba(16, 32, 48, .72); color: #fff; cursor: pointer; }
+	body.bare #dbg, body.bare #bar { display: none; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="dbg">loading</div>
+<div id="bar"></div>
+<script src="../../assets/vendor/three.min.js"></script>
+<script src="../js/core.js"></script>
+<script>
+/* Boots the engine alone. URL parameters:
+   mode=menu|showroom|run   autoplay=1 (the bot plays)   seed=3   quality=auto|high|low   dpr=1 (lock the pixel ratio)
+   stub=1 (capsules instead of the kids and the cat)   kid=laith|faris   tutorial=1|0   dist=2500 (start that far in: high speed)
+   speed=18 (fixed speed)   only=c10 (one chunk template over and over)   power=flight (first pickup is this one)
+   give=magnet,x2 (start with these on)   again=1 (restart after game over: soak test)   bare=1 (no overlay)   audio=1 (load audio.js)
+   Keys: arrows / WASD / space play, P pauses. window.__kc = {info(), g (engine internals), events (bus log counts)}. */
+(function () {
+	var q = new URLSearchParams(location.search), scripts = [], i = 0;
+	if (q.get('bare')) document.body.className = 'bare';
+	if (q.get('audio')) scripts.push('../js/audio.js');
+	if (!q.get('stub')) scripts.push('../js/kids.js', '../js/cat.js');
+	['look', 'world', 'track', 'obstacles', 'pickups', 'player', 'camera', 'input', 'fx', 'game'].forEach(function (n) { scripts.push('../js/engine/' + n + '.js'); });
+	// kids.js and cat.js are optional: a script that fails to load is skipped and the engine falls back to its stub
+	(function next() {
+		if (i >= scripts.length) return boot();
+		var s = document.createElement('script'); s.src = scripts[i++]; s.onload = next; s.onerror = next; document.head.appendChild(s);
+	})();
+	function boot() {
+		var G = KC.Game, dbg = document.getElementById('dbg'), bar = document.getElementById('bar'), events = {}, frames = 0, last = performance.now(), fps = 0, worst = 0, prevT = last, opt = {};
+		['autoplay', 'stub', 'dist', 'speed', 'only', 'power', 'seed', 'tod'].forEach(function (k) { if (q.get(k)) opt[k] = q.get(k); });
+		if (q.get('tutorial') !== null) opt.tutorial = q.get('tutorial') === '1';
+		opt.noAutoPause = !!q.get('autoplay');
+		['run:start', 'coin', 'powerup:start', 'powerup:end', 'nearmiss', 'stumble', 'crash', 'jump', 'slide', 'lane', 'land', 'milestone', 'catspot', 'mult', 'pause', 'resume', 'tutorial', 'gameover', 'load:done'].forEach(function (n) {
+			KC.bus.on(n, function (d) { events[n] = (events[n] || 0) + 1; if (n === 'gameover') { events.last = d; if (q.get('again')) setTimeout(function () { G.quit(); G.start(); }, 2500); } });
+		});
+		window.__kc = {info: function () { var o = G.info(); o.fps = fps; o.worstMs = worst; o.stats = G.stats; return o; }, g: G.debug, events: events, error: null};
+		G.settings({quality: q.get('quality') || 'auto', dpr: q.get('dpr') ? +q.get('dpr') : undefined});
+		if (q.get('kid')) G.setKid(q.get('kid'));
+		G.setMode(q.get('mode') || 'menu');
+		G.init(document.getElementById('stage'), opt).then(function () {
+			window.__kc.ready = true;
+			if (q.get('give')) KC.bus.on('run:start', function () { setTimeout(function () { q.get('give').split(',').forEach(function (id) { KC.Player.give(id); }); }, 1200); });
+			if (q.get('give') && q.get('mode') === 'run') setTimeout(function () { q.get('give').split(',').forEach(function (id) { KC.Player.give(id); }); }, 1500);
+		}, function (e) { window.__kc.error = String(e && e.stack || e); dbg.textContent = 'init failed\n' + window.__kc.error; });
+		[['menu', function () { G.setMode('menu'); }], ['showroom', function () { G.setMode('showroom'); }], ['run', function () { G.start(); }], ['swap kid', function () { var l = Object.keys(G.debug.kids); G.setKid(l[(l.indexOf(G.debug.kidId) + 1) % l.length]); }],
+			['pause', function () { G.paused ? G.resume() : G.pause(); }], ['quit', function () { G.quit(); }], ['bot', function () { opt.autoplay = !opt.autoplay; G.debug.opt.autoplay = opt.autoplay; G.debug.bot = opt.autoplay && G.debug.run ? new KC.Track.Bot(G.debug.run) : null; }],
+			['quality', function () { G.settings({quality: G.debug.quality === 'high' ? 'low' : 'high'}); }],
+			['lose GL', function () { var e = G.debug.renderer.getContext().getExtension('WEBGL_lose_context'); if (e) { e.loseContext(); setTimeout(function () { e.restoreContext(); }, 800); } }]
+		].concat(KC.Track.POWERS.map(function (id) { return [id, function () { KC.Player.give(id); }]; })).forEach(function (b) {
+			var el = document.createElement('button'); el.textContent = b[0]; el.onclick = b[1]; bar.appendChild(el);
+		});
+		(function tick(now) {
+			requestAnimationFrame(tick);
+			var d = now - prevT; prevT = now; if (d > worst) worst = d;
+			frames++;
+			if (now - last < 500) return;
+			fps = frames * 1000 / (now - last); frames = 0; last = now;
+			if (!window.__kc.ready) return;
+			var o = G.info(), s = G.stats;
+			dbg.textContent = fps.toFixed(0) + ' fps  ' + o.frameMs.toFixed(1) + ' ms (worst ' + worst.toFixed(0) + ')\n' + o.calls + ' calls  ' + (o.tris / 1000).toFixed(1) + 'k tris\n' +
+				o.geometries + ' geo  ' + o.textures + ' tex  ' + o.programs + ' prog\n' + o.quality + '  dpr ' + o.dpr.toFixed(2) + '  heap ' + (o.heapMB ? o.heapMB.toFixed(1) + ' MB' : 'n/a') + '\n' +
+				o.phase + '  ' + s.distance.toFixed(0) + ' m  ' + s.speed.toFixed(1) + ' m/s\nscore ' + Math.floor(s.score) + '  coins ' + s.coins + '  x' + s.mult + '\n' + s.powerups.map(function (p) { return p.id + ' ' + p.left.toFixed(1); }).join(' ');
+			worst = 0;
+		})(last);
+	}
+})();
+</script>
+</body>
+</html>

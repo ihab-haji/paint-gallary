@@ -65,6 +65,7 @@
 			m.emissiveIntensity = 0;
 		}
 		m.userData.shared = !glow;
+		if (BB.Look) BB.Look.plastic(m);
 		MATS.set(key, m);
 
 		return m;
@@ -76,6 +77,7 @@
 		if (!GEO.has(key)) {
 			const g = make();
 			g.userData.shared = true;
+			g.userData.brick = true; // look.js draws all bricks of one shape and colour together
 			g.computeBoundingSphere();
 			GEO.set(key, g);
 		}
@@ -261,15 +263,16 @@
 		});
 	}
 
-	// a 1x1 round brick (eyes, lights, flower heads)
-	function roundGeo(h) {
-		return shared(`r${h}`, () => {
+	// a round brick, 1x1 (eyes, lights, flower heads) or 2x2 (boilers, rocket bodies, tree trunks)
+	function roundGeo(h, w = 1) {
+		return shared(`r${h}x${w}`, () => {
 			const H = h * PLATE;
-			const R = 0.48;
+			const R = w - 0.52;
 			const pts = [new T.Vector2(0, 0), new T.Vector2(R - 0.04, 0), new T.Vector2(R, 0.03), new T.Vector2(R, H - 0.03), new T.Vector2(R - 0.035, H), new T.Vector2(0, H)];
-			const body = flat(new T.LatheGeometry(pts, 28));
+			const body = flat(new T.LatheGeometry(pts, w > 1 ? 40 : 28));
+			const at = w > 1 ? [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]] : [[0, 0]];
 
-			return T.mergeGeometries([body, ...studsAt([[0, 0]], H)].map(flat));
+			return T.mergeGeometries([body, ...studsAt(at, H)].map(flat));
 		});
 	}
 
@@ -316,7 +319,7 @@
 
 	/* ---------- a part -> a group ---------- */
 	BB.foot = function (p) {
-		if (p.k === 'r') return {w: 1, d: 1};
+		if (p.k === 'r') return {w: p.w || 1, d: p.w || 1};
 		if (p.k === 'cone') return {w: 2, d: 2};
 		if (p.k === 'wheel') return {w: 1, d: 2};
 		const w = p.w || 1;
@@ -353,7 +356,7 @@
 			return g;
 		}
 		if (p.k === 's') mesh = new T.Mesh(slopeGeo(p.w || 2), m);
-		else if (p.k === 'r') mesh = new T.Mesh(roundGeo(p.h || 3), m);
+		else if (p.k === 'r') mesh = new T.Mesh(roundGeo(p.h || 3, p.w || 1), m);
 		else if (p.k === 'cone') mesh = new T.Mesh(coneGeo(), m);
 		else mesh = new T.Mesh(boxGeo(p.w || 1, p.d || 1, p.h || 3, {under: p.under !== false, studs: p.studs !== false}), m);
 		mesh.castShadow = true;

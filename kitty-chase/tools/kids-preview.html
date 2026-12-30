@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kitty Chase: character preview</title>
+<style>
+	html, body { margin: 0; height: 100%; background: #cfe9fb; font: 14px/1.3 system-ui, sans-serif; color: #17324a; overflow: hidden; }
+	#stage { position: fixed; inset: 0; }
+	canvas { display: block; }
+	#bar { position: fixed; left: 8px; top: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; pointer-events: none; }
+	#bar > * { pointer-events: auto; }
+	button { font: inherit; padding: 5px 9px; border-radius: 9px; border: 1px solid #9fc3dc; background: #fff; color: inherit; cursor: pointer; }
+	button.on { background: #17324a; color: #fff; border-color: #17324a; }
+	.sep { width: 10px; }
+	#stats { position: fixed; left: 10px; bottom: 8px; background: rgba(255, 255, 255, .8); padding: 4px 8px; border-radius: 8px; font-variant-numeric: tabular-nums; }
+	#refs { position: fixed; right: 8px; top: 8px; bottom: 8px; display: none; flex-direction: column; gap: 6px; }
+	#refs img { height: calc((100% - 12px) / 3); border-radius: 10px; background: #fff; }
+	body.bare #bar, body.bare #stats { display: none; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="bar"></div>
+<div id="refs"></div>
+<div id="stats"></div>
+<script src="../../assets/vendor/three.min.js"></script>
+<script src="../js/kids.js"></script>
+<script src="../js/cat.js"></script>
+<script>
+// the photographed faces load first, so a still (sheet, ?t=) never shows a blank face
+KC.Kids.ready.then(() => {
+/* Standalone preview of Laith, Faris and the cat under the game's shared look.
+   ?kid=laith|faris|cat|both  &state=run  &cam=front|three-quarter|side|back|face  &grid=1 (both kids side by side)
+   &quality=high|low  &speed=1.4  &lean=-1..1  &t=0.35 (freeze after t seconds: repeatable screenshots)  &ref=1 (photos)
+   &sheet=laith:run@0.1:side;faris:run>jump@0.5+0.12:front   one canvas, many cells: who:state[>state]@t[+t]:cam
+   &bare=1 hides the controls. window.__kc has the kids, stats() and height() for tests. */
+(function () {
+	'use strict';
+	const T = THREE;
+	const KC = window.KC;
+	const q = new URLSearchParams(location.search);
+	const P = (k, d) => (q.has(k) ? q.get(k) : d);
+	const host = document.getElementById('stage');
+	if (P('bare')) document.body.classList.add('bare');
+
+	// the shared look from the brief
+	const renderer = new T.WebGLRenderer({antialias: true, preserveDrawingBuffer: true});
+	renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+	renderer.outputColorSpace = T.SRGBColorSpace;
+	renderer.toneMapping = T.ACESFilmicToneMapping;
+	renderer.toneMappingExposure = 1.05;
+	renderer.shadowMap.enabled = true;
+	renderer.shadowMap.type = T.PCFSoftShadowMap;
+	host.appendChild(renderer.domElement);
+	const scene = new T.Scene();
+	scene.background = new T.Color(P('bg', '#bfe3ff'));
+	scene.fog = new T.Fog('#d9eefc', 14, 60);
+	scene.add(new T.HemisphereLight('#bfe3ff', '#f3d9b0', 0.9));
+	const sun = new T.DirectionalLight('#fff0d4', 2.6);
+	sun.position.set(-0.45, 0.85, 0.35).multiplyScalar(8);
+	sun.castShadow = true;
+	sun.shadow.mapSize.set(1024, 1024);
+	Object.assign(sun.shadow.camera, {left: -2.5, right: 2.5, top: 2.5, bottom: -2.5, near: 1, far: 20});
+	sun.shadow.bias = -0.0005;
+	sun.shadow.normalBias = 0.02;
+	scene.add(sun);
+	const ground = new T.Mesh(new T.CircleGeometry(6, 48).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({color: '#ecd9b4', roughness: 0.95}));
+	ground.receiveShadow = true;
+	scene.add(ground);
+	const camera = new T.PerspectiveCamera(30, 1, 0.1, 100);
+
+	const quality = P('quality', 'high');
+	const CAMS = {front: Math.PI, 'three-quarter': Math.PI - 0.62, side: Math.PI / 2, back: 0, face: Math.PI, 'face34': Math.PI - 0.6, 'back34': 0.5};
+	const wear = P('wear', '').split(',').filter(Boolean); // &wear=cap-blue,cape,kit-green,shoes-red,bow,bell
+	const make = (who) => (who === 'cat' ? KC.Cat.build({quality, wear}) : KC.Kids.build(who, {quality, wear}));
+	const actors = [];
+	const spawn = (who) => {
+		const a = make(who);
+		a.who = who;
+		scene.add(a.root);
+		actors.push(a);
+
+		return a;
+	};
+	const step = (a, sec) => {
+		for (let left = sec; left > 1e-6; left -= 1 / 60) {
+			a.update(Math.min(1 / 60, left));
+			scene.updateMatrixWorld();
+		}
+	};
+	const frame = (a, cam, zoom = 1, at) => {
+		const hgt = a.height;
+		const face = cam.indexOf('face') === 0;
+		const cy = at !== undefined ? hgt * at : face ? hgt * (a.who === 'cat' ? 0.72 : 0.82) : hgt * 0.5;
+		const span = (face ? hgt * (a.who === 'cat' ? 0.8 : 0.5) : hgt * 1.45) / zoom;
+		const dist = span / (2 * Math.tan((camera.fov * Math.PI) / 360));
+		camera.position.set(a.root.position.x, cy + dist * 0.12, dist);
+		camera.lookAt(a.root.position.x, cy, 0);
+	};
+	const size = () => {
+		renderer.setSize(host.clientWidth, host.clientHeight);
+		camera.aspect = host.clientWidth / host.clientHeight;
+		camera.updateProjectionMatrix();
+	};
+	size();
+	addEventListener('resize', size);
+	const statsEl = document.getElementById('stats');
+	const stats = () => ({calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, kid: actors.map((a) => a.info)});
+	// highest point of an actor right now (skinned), for the slide-height check
+	const height = (a) => {
+		let top = 0;
+		const v = new T.Vector3();
+		a.root.updateMatrixWorld(true);
+		a.root.traverse((m) => {
+			if (!m.isSkinnedMesh) return;
+			const n = m.geometry.attributes.position.count;
+			for (let i = 0; i < n; i += 3) {
+				m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld);
+				if (v.y > top) top = v.y;
+			}
+		});
+
+		return top;
+	};
+	window.__kc = {actors, stats, height, renderer, scene, camera, step};
+
+	/* ----- contact sheet ----- */
+	const sheet = P('sheet');
+	if (sheet) {
+		document.body.classList.add('bare');
+		const cells = sheet.split(';').filter(Boolean).map((c) => {
+			const [who, seq, cam = 'front', zoom = '1', at] = c.split(':');
+			const [names, times = '0'] = seq.split('@');
+			const duo = who.indexOf('-cat') > 0; // laith-cat: the cat rides in his arms (cuddle anchor)
+			const a = spawn(duo ? who.split('-')[0] : who);
+			const pet = duo ? make('cat') : null;
+			if (pet) a.anchors.cuddle.add(pet.root);
+			const ts = times.split(/[+ ]/).map(Number); // a + in a query string arrives as a space
+			names.split('>').forEach((n, i) => {
+				a.play(n, i === 0 ? {fade: 0} : undefined);
+				if (i === 0 && P('speed')) a.setSpeed(+P('speed'));
+				if (pet) pet.play(n === 'cuddle' ? 'cuddle' : 'idle', {fade: 0});
+				for (let left = ts[i] || 0; left > 1e-6; left -= 1 / 60) {
+					a.update(Math.min(1 / 60, left));
+					if (pet) pet.update(Math.min(1 / 60, left));
+					scene.updateMatrixWorld();
+				}
+			});
+			a.root.visible = false;
+
+			return {a, cam, zoom: +zoom, at: at === undefined ? undefined : +at, label: c};
+		});
+		const cols = +P('cols', Math.ceil(Math.sqrt(cells.length * 1.4)));
+		const rows = Math.ceil(cells.length / cols);
+		const W = host.clientWidth;
+		const H = host.clientHeight;
+		renderer.setScissorTest(true);
+		renderer.autoClear = true;
+		let calls = 0;
+		cells.forEach((c, i) => {
+			const w = W / cols;
+			const hh = H / rows;
+			const x = (i % cols) * w;
+			const y = H - (Math.floor(i / cols) + 1) * hh;
+			c.a.root.visible = true;
+			c.a.root.rotation.y = CAMS[c.cam] === undefined ? +c.cam : CAMS[c.cam];
+			camera.aspect = w / hh;
+			camera.updateProjectionMatrix();
+			frame(c.a, c.cam, c.zoom, c.at);
+			renderer.setViewport(x, y, w, hh);
+			renderer.setScissor(x, y, w, hh);
+			renderer.render(scene, camera);
+			calls = renderer.info.render.calls;
+			c.calls = calls;
+			c.top = height(c.a);
+			c.a.root.visible = false;
+		});
+		window.__kc.cells = cells.map((c) => ({label: c.label, calls: c.calls, top: +c.top.toFixed(3), tris: c.a.info.triangles}));
+		window.__ready = true;
+
+		return;
+	}
+
+	/* ----- interactive ----- */
+	let kid = P('kid', 'laith');
+	let state = P('state', 'idle');
+	let cam = P('cam', 'three-quarter');
+	const grid = P('grid') || kid === 'both';
+	const freeze = q.has('t') ? +P('t') : -1;
+	const rebuild = () => {
+		actors.splice(0).forEach((a) => a.dispose());
+		const list = grid ? ['laith', 'faris'] : [kid];
+		list.forEach((w, i) => {
+			const a = spawn(w);
+			a.root.position.x = grid ? (i - 0.5) * 0.9 : 0;
+			a.play(a.who === 'cat' && !KC.Cat.states.includes(state) ? 'idle' : state, {fade: 0});
+			if (q.has('speed')) a.setSpeed(+P('speed'));
+			if (q.has('lean')) a.setLean(+P('lean'));
+			if (freeze >= 0) step(a, freeze);
+		});
+	};
+	const bar = document.getElementById('bar');
+	const group = (items, get, set) => {
+		items.forEach((it) => {
+			const b = document.createElement('button');
+			b.textContent = it;
+			b.className = get() === it ? 'on' : '';
+			b.onclick = () => {
+				set(it);
+				[...bar.children].forEach((c) => c.tagName === 'BUTTON' && c.dataset.g === b.dataset.g && c.classList.toggle('on', c === b));
+			};
+			b.dataset.g = items[0];
+			bar.appendChild(b);
+		});
+		bar.appendChild(Object.assign(document.createElement('span'), {className: 'sep'}));
+	};
+	group(['laith', 'faris', 'cat'], () => kid, (v) => { kid = v; rebuild(); });
+	group(Object.keys(CAMS), () => cam, (v) => { cam = v; });
+	group(KC.Kids.states.concat(KC.Cat ? KC.Cat.states.filter((s) => !KC.Kids.states.includes(s)) : []), () => state, (v) => { state = v; actors.forEach((a) => a.play(v)); });
+	if (P('ref')) {
+		const refs = document.getElementById('refs');
+		refs.style.display = 'flex';
+		const set = {laith: ['laith-photo'], faris: ['faris-photo'], cat: ['younger-cat-heart', 'younger-cheer', 'younger-sunflower']}[kid === 'both' ? 'laith' : kid];
+		set.forEach((n) => refs.appendChild(Object.assign(new Image(), {src: '../img/ref/' + n + '.png'})));
+	}
+	rebuild();
+	let last = performance.now();
+	let frames = 0;
+	const loop = (now) => {
+		const dt = Math.min(0.05, (now - last) / 1000);
+		last = now;
+		if (freeze < 0) actors.forEach((a) => a.update(dt));
+		const a0 = actors[0];
+		actors.forEach((a) => (a.root.rotation.y = CAMS[cam]));
+		if (grid) {
+			camera.position.set(0, 0.75, 4.6 / +P('zoom', 1));
+			camera.lookAt(0, 0.62, 0);
+		} else frame(a0, cam, +P('zoom', 1));
+		renderer.render(scene, camera);
+		if (frames++ % 20 === 0) {
+			const s = stats();
+			statsEl.textContent = 'draw calls ' + s.calls + ' (incl. shadow pass + ground) · triangles ' + s.triangles + ' · ' + actors.map((a) => a.who + ' ' + a.info.triangles + ' tris, ' + a.info.bones + ' bones').join(' · ');
+		}
+		window.__ready = true;
+		requestAnimationFrame(loop);
+	};
+	requestAnimationFrame(loop);
+})();
+});
+</script>
+<script>
+// ?bake=1: builds the face textures and UI portraits from the family photos, all in this page (nothing leaves the
+// machine). Save the four links into kitty-chase/img/faces/. Eye centres are photo pixels (macOS face detector).
+(() => {
+	if (!new URLSearchParams(location.search).has('bake')) return;
+	const PHOTO = {
+		laith: {src: '../img/ref/laith-photo.png', eyes: [[75, 171.5], [148, 169]], skin: [0.76, 0.43, 0.27], mask: [0, 0.97], top: 1.05, flat: 0.75, marks: {nose: [112, 217], mouth: [113, 234], chin: [113, 276], inR: [91, 173], outR: [59, 173], inL: [132, 172], outL: [164, 169]}},
+		faris: {src: '../img/ref/faris-photo.png', eyes: [[75.5, 168], [145, 158.5]], skin: [0.86, 0.56, 0.42], mask: [0.1, 0.88], top: 1.05, flat: 1, marks: {nose: [108, 207], mouth: [117.5, 225], chin: [121, 263], inR: [89, 168], outR: [62, 169], inL: [129, 162], outL: [161, 156]}}
+	};
+	const S = 512;
+	const IPD = S / 3.2; // must match FACE_W in kids.js
+	const EY = 0.344 * S;
+	const lin = (v) => Math.pow(v / 255, 2.2);
+	const srgb = (v) => Math.round(255 * Math.pow(Math.min(1, Math.max(0, v)), 1 / 2.2));
+	async function one(id) {
+		const P = PHOTO[id];
+		const img = new Image();
+		img.src = P.src;
+		await img.decode();
+		const [a, b] = P.eyes;
+		const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+		const sc = IPD / Math.hypot(b[0] - a[0], b[1] - a[1]);
+		const mx = (a[0] + b[0]) / 2;
+		const my = (a[1] + b[1]) / 2;
+		// photo -> canonical face: eyes level, IPD pixels apart, their midpoint at (S/2, EY)
+		const warp = (filter) => {
+			const c = Object.assign(document.createElement('canvas'), {width: S, height: S});
+			const g = c.getContext('2d', {willReadFrequently: true});
+			g.imageSmoothingQuality = 'high';
+			if (filter) g.filter = filter;
+			g.translate(S / 2, EY);
+			g.rotate(-ang);
+			g.scale(sc, sc);
+			g.translate(-mx, -my);
+			g.drawImage(img, 0, 0);
+			return g;
+		};
+		const g = warp();
+		const d = g.getImageData(0, 0, S, S);
+		const px = d.data;
+		// cheek sample -> white balance towards daylight skin (60 %) and the colour that fills everything outside the face
+		const sum = [0, 0, 0];
+		let n = 0;
+		for (const sx of [-0.55, 0.55]) {
+			for (let y = -10; y <= 10; y++) {
+				for (let x = -10; x <= 10; x++) {
+					const k = (Math.round(EY + 0.6 * IPD + y) * S + Math.round(S / 2 + sx * IPD + x)) * 4;
+					for (let c = 0; c < 3; c++) sum[c] += lin(px[k + c]);
+					n++;
+				}
+			}
+		}
+		// the room's soft light, read from skin only (dark brows, eyes and hair get no vote: alpha 0 drops them from the blur)
+		const cheekL = (sum[0] * 0.3 + sum[1] * 0.6 + sum[2] * 0.1) / n;
+		const wd = new ImageData(px.slice(), S, S);
+		for (let k = 0; k < wd.data.length; k += 4) wd.data[k + 3] = lin(px[k]) * 0.3 + lin(px[k + 1]) * 0.6 + lin(px[k + 2]) * 0.1 > 0.45 * cheekL ? 255 : 0;
+		const wc = Object.assign(document.createElement('canvas'), {width: S, height: S});
+		wc.getContext('2d').putImageData(wd, 0, 0);
+		const sc2 = Object.assign(document.createElement('canvas'), {width: S, height: S}).getContext('2d', {willReadFrequently: true});
+		sc2.filter = 'blur(36px)';
+		sc2.drawImage(wc, 0, 0);
+		const soft = sc2.getImageData(0, 0, S, S).data;
+		const gain = sum.map((v, c) => 1 + 0.6 * (P.skin[c] / (v / n) - 1));
+		const fill = sum.map((v, c) => (v / n) * gain[c]);
+		// the head is turned a little in the photo: slide the nose back onto the centre line (a soft local shift)
+		const noseX = (P.marks.nose[0] - mx) * sc * Math.cos(-ang) - (P.marks.nose[1] - my) * sc * Math.sin(-ang);
+		const src0 = px.slice();
+		for (let y = 0; y < S; y++) {
+			for (let x = 0; x < S; x++) {
+				const k = (y * S + x) * 4;
+				const gw = Math.exp(-(((x - S / 2) / (0.5 * IPD)) ** 2) - ((y - EY - 0.45 * IPD) / (0.45 * IPD)) ** 2);
+				const xs = Math.min(S - 2, Math.max(0, x + noseX * gw));
+				const fx = xs - Math.floor(xs);
+				const k0 = (y * S + Math.floor(xs)) * 4;
+				// flatten the room's soft shading a little, keep every feature
+				// feather the face into plain skin: a soft superellipse from the hairline to under the chin
+				const tj = Math.min(1, Math.max(0, (y - EY - 0.4 * IPD) / (1.1 * IPD)));
+				const dx = (Math.abs(x - S / 2 - P.mask[0] * IPD) / (P.mask[1] * IPD)) * (1 + 0.3 * tj * tj); // narrower towards the chin
+				const dy = Math.abs(y - (EY + 0.3 * IPD)) / ((y < EY + 0.3 * IPD ? P.top : 1.22) * IPD); // top: stops above the brows, the 3D hair makes the fringe
+				const dd = Math.pow(Math.pow(dx, 3) + Math.pow(dy, 3), 1 / 3);
+				const t = Math.min(1, Math.max(0, (dd - 0.8) / 0.2));
+				const m = 1 - t * t * (3 - 2 * t);
+				for (let c = 0; c < 3; c++) {
+					// even out the room's light per channel (soft, large-scale only): the features stay, the side light goes
+					const f = 1 + P.flat * (Math.min(1.6, Math.max(0.35, sum[c] / n / Math.max(0.02, soft[k + 3] > 8 ? lin(soft[k + c]) : sum[c] / n))) - 1);
+					// 0.8: the game's filmic tone curve adds contrast, so take some out here
+					let q = (lin(src0[k0 + c] * (1 - fx) + src0[k0 + 4 + c] * fx) * gain[c] * f) / fill[c];
+					// soft shadows (under the eyes, beside the mouth) a third lighter; brows, lashes and eyes keep their depth
+					if (q < 1) q = 1 - (1 - q) * (0.65 + 0.35 * Math.min(1, Math.max(0, (0.8 - q) / 0.4)));
+					const v = fill[c] * Math.pow(q, 0.8);
+					px[k + c] = srgb(v * m + fill[c] * (1 - m));
+				}
+				px[k + 3] = 255;
+			}
+		}
+		g.setTransform(1, 0, 0, 1, 0, 0);
+		g.putImageData(d, 0, 0);
+		// portrait: the untouched photo, square, the face centred
+		const side = Math.min(img.naturalWidth, img.naturalHeight);
+		const pc = Object.assign(document.createElement('canvas'), {width: 256, height: 256});
+		const y0 = Math.min(img.naturalHeight - side, Math.max(0, my - 0.56 * side));
+		pc.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, y0, side, side, 0, 0, 256, 256);
+		const cs = Math.cos(-ang);
+		const sn = Math.sin(-ang);
+		const marks = {};
+		for (const k in P.marks) {
+			const ex = (P.marks[k][0] - mx) * sc;
+			const ey = (P.marks[k][1] - my) * sc;
+			marks[k] = [+((ex * cs - ey * sn) / IPD).toFixed(3), +((ex * sn + ey * cs) / IPD).toFixed(3)]; // in IPDs from the eye midpoint, y down
+		}
+		[[id + '-tex.jpg', g.canvas], [id + '.jpg', pc]].forEach(([name, c]) => {
+			const l = document.createElement('a');
+			l.download = name;
+			l.href = c.toDataURL('image/jpeg', 0.92);
+			l.textContent = name;
+			l.style.cssText = 'position:relative;z-index:9;margin:8px;background:#fff';
+			document.body.append(l, c);
+		});
+		return {tex: g.canvas.toDataURL('image/jpeg', 0.92), portrait: pc.toDataURL('image/jpeg', 0.9), skin: '#' + fill.map((v) => srgb(v).toString(16).padStart(2, '0')).join(''), marks};
+	}
+	window.__bake = async () => ({laith: await one('laith'), faris: await one('faris')});
+})();
+</script>
+</body>
+</html>

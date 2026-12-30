@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+	<meta name="theme-color" content="#7fd3ff">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="mobile-web-app-capable" content="yes">
+	<title>مُطَارَدَةُ الْقِطَّةِ · Kitty Chase</title>
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@500;700;800&amp;family=Fredoka:wght@500;600;700&amp;display=swap" rel="stylesheet">
+	<link rel="icon" href="img/ui/cat.svg">
+	<link rel="stylesheet" href="kc.css">
+</head>
+<body data-screen="loading">
+	<!-- painted harbor sky: shows until (or without) the 3D town -->
+	<div id="sky" aria-hidden="true"><i class="sun"></i><i class="cloud c1"></i><i class="cloud c2"></i><i class="cloud c3"></i><i class="sea"></i><i class="sand"></i></div>
+	<!-- the 3D game draws here, full screen, behind every screen -->
+	<div id="stage"></div>
+	<div id="veil" aria-hidden="true"></div>
+
+	<!-- ============ LOADING ============ -->
+	<section class="screen" id="loading" aria-label="Kitty Chase">
+		<div class="lockup big">
+			<span class="lk-row"><span class="lk-a" data-t="title_a"></span><img class="ic lk-cat" src="img/ui/cat.svg" alt="" draggable="false"></span>
+			<span class="lk-b" data-t="title_b"></span>
+		</div>
+		<div class="loadbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="loadbar">
+			<div class="lb-track"><i class="lb-fill" id="lbFill"></i></div>
+			<i class="lb-paw" id="lbPaw"><img class="ic " src="img/ui/paw.svg" alt="" draggable="false"></i>
+			<div class="lb-prints" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+		</div>
+		<p class="loadnote"><span data-t="loading"></span> <b class="num" id="lbPct">0%</b></p>
+	</section>
+
+	<!-- ============ MAIN MENU (the 3D kid stands in the middle) ============ -->
+	<section class="screen" id="menu" aria-label="Kitty Chase">
+		<header class="bar">
+			<button class="rb sm exit" data-act="exit" data-ta="allGames" type="button"><span class="rb-face"><img class="ic " src="img/ui/games.svg" alt="" draggable="false"></span></button>
+			<div class="plaques">
+				<div class="plaque" aria-label="coins"><img class="ic pq-ic" src="img/ui/coin.svg" alt="" draggable="false"><b class="num" id="menuCoins">0</b></div>
+				<div class="plaque best" aria-label="best"><img class="ic pq-ic" src="img/ui/star.svg" alt="" draggable="false"><b class="num" id="menuBest">0</b></div>
+			</div>
+			<span class="grow"></span>
+			<button class="rb sm" data-act="fullscreen" data-ta="fullscreen" id="fsBtn" type="button"><span class="rb-face"><img class="ic " src="img/ui/fullscreen.svg" alt="" draggable="false"></span></button>
+			<button class="rb sm" data-act="settings" data-ta="settings" type="button"><span class="rb-face"><img class="ic " src="img/ui/gear.svg" alt="" draggable="false"></span></button>
+		</header>
+		<div class="lockup">
+			<span class="lk-row"><span class="lk-a" data-t="title_a"></span><img class="ic lk-cat" src="img/ui/cat.svg" alt="" draggable="false"></span>
+			<span class="lk-b" data-t="title_b"></span>
+		</div>
+		<div class="hero-slot" id="menuKid" aria-hidden="true"></div>
+		<nav class="dock dock-s">
+			<button class="rb" data-act="heroes" type="button"><span class="rb-face"><img class="ic " src="img/ui/heroes.svg" alt="" draggable="false"></span><i class="cap" data-t="heroes"></i></button>
+			<button class="rb" data-act="wardrobe" type="button"><span class="rb-face"><img class="ic " src="img/ui/wardrobe.svg" alt="" draggable="false"></span><i class="cap" data-t="wardrobe"></i></button>
+			<button class="rb" data-act="missions" type="button"><span class="rb-face"><img class="ic " src="img/ui/missions.svg" alt="" draggable="false"></span><i class="cap" data-t="missions"></i><b class="pip num" id="multPip">x1</b><i class="dot" id="menuDailyDot" hidden></i></button>
+			</nav>
+		<nav class="dock dock-e">
+			<button class="rb" data-act="rewards" type="button"><span class="rb-face"><img class="ic " src="img/ui/gift.svg" alt="" draggable="false"></span><i class="cap" data-t="rewards"></i><i class="dot" id="giftDot" hidden></i></button>
+			<button class="rb" data-act="trophies" type="button"><span class="rb-face"><img class="ic " src="img/ui/trophy.svg" alt="" draggable="false"></span><i class="cap" data-t="trophies"></i></button>
+			<button class="rb" data-act="family" type="button"><span class="rb-face"><img class="ic " src="img/ui/family.svg" alt="" draggable="false"></span><i class="cap" data-t="family"></i></button>
+		</nav>
+		<div class="play-zone"><div class="pz">
+			<button class="lvl-badge" data-act="wardrobe" id="lvlBadge" type="button"><span class="lvl-star"><img class="ic " src="img/ui/star.svg" alt="" draggable="false"><b class="num" id="lvlNum">1</b></span><span class="bar-track"><i class="bar-fill" id="lvlFill"></i></span></button>
+			<button class="tb tb-yellow tb-xl" data-act="play" id="playBtn" type="button"><span class="tb-face"><img class="ic " src="img/ui/play.svg" alt="" draggable="false"><b data-t="play"></b></span></button>
+		</div>		</div>
+	</section>
+
+	<!-- ============ HEROES (the kids stand on the 3D stage) ============ -->
+	<section class="screen" id="heroes" aria-labelledby="heroesTitle">
+		<header class="bar">
+			<button class="rb sm" data-act="back" data-ta="back" type="button"><span class="rb-face"><img class="ic flip" src="img/ui/arrow-left.svg" alt="" draggable="false"></span></button>
+			<span class="grow"></span>
+			<h2 class="ribbon" id="heroesTitle"><span data-t="heroes"></span></h2>
+			<span class="grow"></span>
+			<span class="rb-ghost"></span>
+		</header>
+		<div class="show-photo" id="showPhoto" aria-hidden="true"><img alt="" id="showImg" src="img/ref/older-thumbsup.png" draggable="false"></div>
+		<button class="rb lg arrow prev" data-act="prevKid" data-ta="prev" type="button"><span class="rb-face"><img class="ic " src="img/ui/arrow-left.svg" alt="" draggable="false"></span></button>
+		<button class="rb lg arrow next" data-act="nextKid" data-ta="next" type="button"><span class="rb-face"><img class="ic " src="img/ui/arrow-right.svg" alt="" draggable="false"></span></button>
+		<div class="show-foot">
+			<div class="nameplate" id="kidPlate"><b id="kidName"></b><i class="picked" id="kidPicked" hidden><img class="ic " src="img/ui/check.svg" alt="" draggable="false"></i></div>
+			<div class="dots" id="kidDots" aria-hidden="true"></div>
+			<button class="tb tb-green tb-lg" data-act="pickKid" id="pickBtn" type="button"><span class="tb-face"><img class="ic " src="img/ui/check.svg" alt="" draggable="false"><b data-t="thisIsMe"></b></span></button>
+		</div>
+	</section>
+
+	<!-- ============ MISSIONS ============ -->
+	<section class="screen panel-screen" id="missions" aria-labelledby="missionsTitle">
+		<div class="board">
+			<h2 class="ribbon" id="missionsTitle"><span data-t="missions"></span></h2>
+			<button class="rb sm close" data-act="back" data-ta="close" type="button"><span class="rb-face"><img class="ic " src="img/ui/close.svg" alt="" draggable="false"></span></button>
+			<div class="tabs" role="tablist"><button class="tab" role="tab" type="button" data-tab="missions" aria-selected="true"><img class="ic " src="img/ui/missions.svg" alt="" draggable="false"><i data-t="missions"></i></button><button class="tab" role="tab" type="button" data-tab="daily" aria-selected="false"><img class="ic " src="img/ui/calendar.svg" alt="" draggable="false"><i data-t="daily"></i><i class="dot" id="dailyDot" hidden></i></button></div>
+			<div class="pane" data-pane="missions">
+			<div class="mult-show">
+				<div class="mult-badge big"><span class="num" id="multBig">x1</span></div>
+				<div class="mult-steps" id="multSteps"></div>
+				<p class="hint" data-t="missionsHint"></p>
+			</div>
+			<ol class="mlist" id="mlist"></ol>
+			</div>
+			<div class="pane" data-pane="daily" hidden>
+				<ol class="streak" id="streak"></ol>
+				<p class="hint" data-t="dailyHint"></p>
+				<ol class="mlist" id="dlist"></ol>
+			</div>
+		</div>
+	</section>
+
+	<!-- ============ TROPHIES ============ -->
+	<section class="screen panel-screen" id="trophies" aria-labelledby="trophiesTitle">
+		<div class="board">
+			<h2 class="ribbon" id="trophiesTitle"><span data-t="trophies"></span></h2>
+			<button class="rb sm close" data-act="back" data-ta="close" type="button"><span class="rb-face"><img class="ic " src="img/ui/close.svg" alt="" draggable="false"></span></button>
+			<div class="tabs" role="tablist"><button class="tab" role="tab" type="button" data-tab="trophies" aria-selected="true"><img class="ic " src="img/ui/trophy.svg" alt="" draggable="false"><i data-t="trophies"></i></button><button class="tab" role="tab" type="button" data-tab="album" aria-selected="false"><img class="ic " src="img/ui/album.svg" alt="" draggable="false"><i data-t="album"></i></button></div>
+			<div class="pane" data-pane="trophies">
+			<p class="tcount"><img class="ic " src="img/ui/trophy.svg" alt="" draggable="false"><b class="num" id="tCount">0/14</b></p>
+			<div class="shelf" id="shelf"></div>
+			<p class="tcaption" id="tCaption" aria-live="polite"></p>
+			</div>
+			<div class="pane" data-pane="album" hidden>
+				<p class="tcount"><img class="ic " src="img/ui/album.svg" alt="" draggable="false"><b class="num" id="aCount">0/12</b></p>
+				<div class="album" id="albumGrid"></div>
+				<p class="tcaption" id="aCaption" aria-live="polite"></p>
+			</div>
+		</div>
+	</section>
+
+	<!-- ============ REWARDS: the daily gift ============ -->
+	<section class="screen panel-screen" id="rewards" aria-labelledby="rewardsTitle">
+		<div class="board">
+			<h2 class="ribbon" id="rewardsTitle"><span data-t="rewards"></span></h2>
+			<button class="rb sm close" data-act="back" data-ta="close" type="button"><span class="rb-face"><img class="ic " src="img/ui/close.svg" alt="" draggable="false"></span></button>
+			<button class="giftbox" id="giftBox" data-act="openGift" type="button">
+				<svg viewBox="0 0 200 190" aria-hidden="true">
+					<ellipse cx="100" cy="178" rx="72" ry="9" fill="#2b1850" opacity=".18"/>
+					<g class="gb-box">
+						<rect x="34" y="80" width="132" height="92" rx="12" fill="#ff5a4e" stroke="#2b1850" stroke-width="6"/>
+						<path d="M37 104h126" stroke="#c93a3a" stroke-width="6"/>
+						<rect x="86" y="80" width="28" height="92" fill="#ffc928" stroke="#2b1850" stroke-width="6"/>
+						<path d="M46 116v42" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".55"/>
+					</g>
+					<g class="gb-lid">
+						<path d="M100 56c-10-26-46-33-44-12 2 14 26 14 44 12zM100 56c10-26 46-33 44-12-2 14-26 14-44 12z" fill="#ffc928" stroke="#2b1850" stroke-width="6" stroke-linejoin="round"/>
+						<rect x="24" y="54" width="152" height="34" rx="11" fill="#ff8a7a" stroke="#2b1850" stroke-width="6"/>
+						<rect x="86" y="54" width="28" height="34" fill="#ffc928" stroke="#2b1850" stroke-width="6"/>
+						<path d="M38 66h30" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".7"/>
+					</g>
+				</svg>
+				<b class="gift-amt num" id="giftAmt"></b>
+			</button>
+			<p class="gift-note" id="giftNote"></p>
+			<ol class="days" id="days"></ol>
+			<button class="rb sm album-btn" data-act="album" type="button"><span class="rb-face"><img class="ic " src="img/ui/album.svg" alt="" draggable="false"></span><i class="cap" data-t="album"></i></button>
+		</div>
+	</section>
+
+	<!-- ============ FAMILY SCORES ============ -->
+	<section class="screen panel-screen" id="family" aria-labelledby="familyTitle">
+		<div class="board">
+			<h2 class="ribbon" id="familyTitle"><span data-t="family"></span></h2>
+			<button class="rb sm close" data-act="back" data-ta="close" type="button"><span class="rb-face"><img class="ic " src="img/ui/close.svg" alt="" draggable="false"></span></button>
+			<div class="tabs" role="tablist"><button class="tab" role="tab" type="button" data-tab="scores" aria-selected="true"><img class="ic " src="img/ui/family.svg" alt="" draggable="false"><i data-t="scores"></i></button><button class="tab" role="tab" type="button" data-tab="map" aria-selected="false"><img class="ic " src="img/ui/map.svg" alt="" draggable="false"><i data-t="map"></i></button></div>
+			<div class="pane" data-pane="scores"><div class="fam" id="fam"></div></div>
+			<div class="pane" data-pane="map" hidden>
+				<div class="trail" id="trail"></div>
+				<p class="tcaption" id="mCaption" aria-live="polite"></p>
+			</div>
+		</div>
+	</section>
+
+	<!-- ============ WARDROBE: spend earned coins (the 3D kid stays in view) ============ -->
+	<section class="screen panel-screen ward" id="wardrobe" aria-labelledby="wardTitle">
+		<header class="bar">
+			<div class="plaques">
+				<div class="plaque" aria-label="coins"><img class="ic pq-ic" src="img/ui/coin.svg" alt="" draggable="false"><b class="num" id="wardCoins">0</b></div>
+				<div class="plaque lvl" aria-label="level"><img class="ic pq-ic" src="img/ui/star.svg" alt="" draggable="false"><b class="num" id="wardLvl">1</b></div>
+			</div>
+		</header>
+		<div class="board">
+			<h2 class="ribbon" id="wardTitle"><span data-t="wardrobe"></span></h2>
+			<button class="rb sm close" data-act="back" data-ta="close" type="button"><span class="rb-face"><img class="ic " src="img/ui/close.svg" alt="" draggable="false"></span></button>
+			<div class="slots" id="slots" role="tablist"></div>
+			<div class="items" id="items" role="list"></div>
+			<button class="tb tb-yellow tb-md ward-act" id="wardAct" type="button"><span class="tb-face"><img class="ic" id="wardActIc" src="img/ui/check.svg" alt="" draggable="false"><b id="wardActTx"></b></span></button>
+		</div>
+	</section>
+
+	<!-- ============ SETTINGS ============ -->
+	<section class="screen panel-screen" id="settings" aria-labelledby="settingsTitle">
+		<div class="board">
+			<h2 class="ribbon" id="settingsTitle"><span data-t="settings"></span></h2>
+			<button class="rb sm close" data-act="back" data-ta="close" type="button"><span class="rb-face"><img class="ic " src="img/ui/close.svg" alt="" draggable="false"></span></button>
+			<div class="setlist">
+				<label class="srow"><img class="ic s-ic" src="img/ui/music.svg" alt="" draggable="false"><span class="s-name" data-t="music"></span><input class="slider" type="range" min="0" max="100" step="5" data-set="music"></label>
+				<label class="srow"><img class="ic s-ic" src="img/ui/sound.svg" alt="" draggable="false"><span class="s-name" data-t="sound"></span><input class="slider" type="range" min="0" max="100" step="5" data-set="sfx"></label>
+				<div class="srow" role="radiogroup" aria-labelledby="langLbl"><img class="ic s-ic" src="img/ui/globe.svg" alt="" draggable="false"><span class="s-name" id="langLbl" data-t="language"></span>
+					<div class="seg">
+						<button class="chip" type="button" role="radio" data-lang="ar" lang="ar">عَرَبِيّ</button>
+						<button class="chip" type="button" role="radio" data-lang="en" lang="en">English</button>
+					</div>
+				</div>
+				<div class="srow" role="radiogroup" aria-labelledby="qLbl"><img class="ic s-ic" src="img/ui/q-high.svg" alt="" draggable="false"><span class="s-name" id="qLbl" data-t="graphics"></span>
+					<div class="seg">
+						<button class="chip ico" type="button" role="radio" data-q="auto" data-ta="q_auto"><img class="ic " src="img/ui/q-auto.svg" alt="" draggable="false"><i data-t="q_auto"></i></button>
+						<button class="chip ico" type="button" role="radio" data-q="high" data-ta="q_high"><img class="ic " src="img/ui/q-high.svg" alt="" draggable="false"><i data-t="q_high"></i></button>
+						<button class="chip ico" type="button" role="radio" data-q="low" data-ta="q_low"><img class="ic " src="img/ui/q-low.svg" alt="" draggable="false"><i data-t="q_low"></i></button>
+					</div>
+				</div>
+				<div class="srow"><img class="ic s-ic" src="img/ui/camera.svg" alt="" draggable="false"><span class="s-name" id="shakeLbl" data-t="shake"></span>
+					<button class="switch" type="button" role="switch" aria-labelledby="shakeLbl" id="shakeSw"><i><img class="ic on" src="img/ui/check.svg" alt="" draggable="false"><img class="ic off" src="img/ui/close.svg" alt="" draggable="false"></i></button>
+				</div>
+			</div>
+			<button class="tb tb-coral tb-sm reset" data-act="askReset" type="button"><span class="tb-face"><img class="ic " src="img/ui/trash.svg" alt="" draggable="false"><b data-t="reset"></b></span></button>
+		</div>
+	</section>
+
+	<!-- ============ CONFIRM (reset) ============ -->
+	<section class="screen panel-screen modal" id="confirm" role="alertdialog" aria-labelledby="confirmQ">
+		<div class="board small">
+			<img class="ic confirm-ic" src="img/ui/trash.svg" alt="" draggable="false">
+			<p class="confirm-q" id="confirmQ" data-t="resetAsk"></p>
+			<div class="row">
+				<button class="tb tb-cream tb-md" data-act="back" type="button"><span class="tb-face"><img class="ic ink" src="img/ui/close.svg" alt="" draggable="false"><b data-t="no"></b></span></button>
+				<button class="tb tb-coral tb-md hold" id="resetYes" type="button" data-ta="holdYes"><span class="tb-face"><i class="hold-ring" aria-hidden="true"></i><img class="ic " src="img/ui/trash.svg" alt="" draggable="false"><b data-t="yes"></b></span></button>
+			</div>
+		</div>
+	</section>
+
+	<!-- ============ HUD (during a run: corners only, the lanes stay clear) ============ -->
+	<section class="screen" id="hud" aria-label="Kitty Chase">
+		<div class="hud-top">
+			<button class="rb sm" data-act="pause" data-ta="pause" type="button"><span class="rb-face"><img class="ic " src="img/ui/pause.svg" alt="" draggable="false"></span></button>
+			<div class="powers" id="powers"></div>
+			<span class="grow"></span>
+			<div class="scorebox">
+				<div class="score-line"><b class="mult-badge" id="hudMult"><span class="num">x1</span></b><b class="score num" id="hudScore">0</b></div>
+				<div class="coin-line" id="hudCoinLine"><img class="ic " src="img/ui/coin.svg" alt="" draggable="false"><b class="num" id="hudCoins">0</b></div>
+				<div class="race" id="race" hidden><span class="race-track"><i class="race-fill"></i><i class="race-kid"><img alt="" id="raceFace" src="img/ui/heroes.svg" draggable="false"></i></span><img class="ic race-goal" src="img/ui/crown.svg" alt="" draggable="false"><b class="num race-n" id="raceN"></b></div>
+				<div class="letters" id="letters" hidden></div>
+				<div class="toast" id="toast" aria-live="polite"></div>
+			</div>
+		</div>
+		<div class="banner" id="banner" aria-live="polite"></div>
+		<div class="tut" id="tut" hidden aria-live="assertive">
+			<div class="tut-stage"><i class="tut-arrow" id="tutArrow"><img class="ic " src="img/ui/arrow-up.svg" alt="" draggable="false"></i><i class="tut-hand"><img class="ic " src="img/ui/hand.svg" alt="" draggable="false"></i></div>
+			<p class="tut-word" id="tutWord"></p>
+		</div>
+	</section>
+
+	<!-- ============ PAUSE ============ -->
+	<section class="screen panel-screen" id="pause" aria-labelledby="pauseTitle">
+		<header class="bar"><button class="rb sm exit" data-act="exit" data-ta="allGames" type="button"><span class="rb-face"><img class="ic " src="img/ui/games.svg" alt="" draggable="false"></span></button></header>
+		<div class="board">
+			<h2 class="ribbon" id="pauseTitle"><span data-t="paused"></span></h2>
+			<button class="tb tb-yellow tb-lg" data-act="resume" id="resumeBtn" type="button"><span class="tb-face"><img class="ic " src="img/ui/play.svg" alt="" draggable="false"><b data-t="resume"></b></span></button>
+			<div class="setlist compact">
+				<label class="srow"><img class="ic s-ic" src="img/ui/music.svg" alt="" draggable="false"><span class="sr" data-t="music"></span><input class="slider" type="range" min="0" max="100" step="5" data-set="music"></label>
+				<label class="srow"><img class="ic s-ic" src="img/ui/sound.svg" alt="" draggable="false"><span class="sr" data-t="sound"></span><input class="slider" type="range" min="0" max="100" step="5" data-set="sfx"></label>
+			</div>
+			<div class="row">
+				<button class="tb tb-teal tb-md" data-act="restart" type="button"><span class="tb-face"><img class="ic " src="img/ui/replay.svg" alt="" draggable="false"><b data-t="restart"></b></span></button>
+				<button class="tb tb-cream tb-md" data-act="home" type="button"><span class="tb-face"><img class="ic " src="img/ui/home.svg" alt="" draggable="false"><b data-t="home"></b></span></button>
+			</div>
+		</div>
+	</section>
+
+	<!-- ============ GAME OVER (the kid cuddles the cat in 3D behind) ============ -->
+	<section class="screen panel-screen" id="over" aria-labelledby="overTitle">
+		<div class="board">
+			<h2 class="ribbon" id="overTitle"><span data-t="greatRun"></span></h2>
+			<div class="final">
+				<b class="final-score num" id="finalScore">0</b>
+				<span class="best-line" id="bestLine"><img class="ic " src="img/ui/star.svg" alt="" draggable="false"><b class="num" id="overBest">0</b></span>
+				<i class="stamp" id="recordStamp" hidden><img class="ic " src="img/ui/star.svg" alt="" draggable="false"><span data-t="newBest"></span></i>
+			</div>
+			<div class="tally">
+				<div class="tal"><img class="ic " src="img/ui/coin.svg" alt="" draggable="false"><b class="num" id="overCoins">0</b></div>
+				<div class="tal"><img class="ic " src="img/ui/flag.svg" alt="" draggable="false"><b class="num"><span id="overDist">0</span><small data-t="metres"></small></b></div>
+			</div>
+			<div class="xprow" id="xpRow"><span class="lvl-star"><img class="ic " src="img/ui/star.svg" alt="" draggable="false"><b class="num" id="xpLvl">1</b></span><span class="bar-track"><i class="bar-fill" id="xpFill"></i></span><b class="num xp-gain" id="xpGain">+0</b></div>
+			<div class="newstuff" id="newStuff" hidden></div>
+			<ol class="mchips" id="overMissions"></ol>
+			<div class="over-actions">
+				<button class="tb tb-yellow tb-lg" data-act="again" id="againBtn" type="button"><span class="tb-face"><img class="ic " src="img/ui/replay.svg" alt="" draggable="false"><b data-t="playAgain"></b></span></button>
+				<button class="rb" data-act="changeHero" type="button"><span class="rb-face"><img class="ic " src="img/ui/heroes.svg" alt="" draggable="false"></span><i class="cap" data-t="changeHero"></i></button>
+				<button class="rb" data-act="home" type="button"><span class="rb-face"><img class="ic " src="img/ui/home.svg" alt="" draggable="false"></span><i class="cap" data-t="home"></i></button>
+			</div>
+		</div>
+	</section>
+
+	<!-- trophy / mission pop-ups that can appear over any screen -->
+	<div class="popper" id="popper" aria-live="polite"></div>
+
+	<script src="../assets/vendor/three.min.js"></script>
+	<script src="../assets/three-kit/kit.js"></script>
+	<script src="../assets/vendor/confetti.js"></script>
+	<script src="words.js"></script>
+	<script src="js/core.js"></script>
+	<script src="js/audio.js"></script>
+	<script src="js/kids.js"></script>
+	<script src="js/cat.js"></script>
+	<script src="js/engine/look.js"></script>
+	<script src="js/engine/world.js"></script>
+	<script src="js/engine/track.js"></script>
+	<script src="js/engine/obstacles.js"></script>
+	<script src="js/engine/pickups.js"></script>
+	<script src="js/engine/player.js"></script>
+	<script src="js/engine/camera.js"></script>
+	<script src="js/engine/input.js"></script>
+	<script src="js/engine/fx.js"></script>
+	<script src="js/engine/game.js"></script>
+	<script src="js/ui/store.js"></script>
+	<script src="js/ui/ui.js"></script>
+	<script src="js/ui/progress.js"></script>
+	<script src="js/ui/hud.js"></script>
+	<script src="js/ui/main.js"></script>
+</body>
+</html>

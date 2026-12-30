@@ -1,45 +1,7 @@
-/* Brick Builder: every word the game shows or says, in Arabic (with full harakat) and English.
-   SAY = spoken by the recorded kids' voice (audio/<lang>/) and shown on screen.
-   UI  = shown only (buttons, labels).
-   After changing any SAY text, record the voice again: python3 tools/make_voice.py */
-(() => {
-	const SAY = {
-		ar: {
-			welcome: 'هَيَّا نَبْنِي بِالْمُكَعَّبَاتِ!',
-			pick: 'مَاذَا نَبْنِي الْيَوْمَ؟',
-			howto: 'اِسْحَبِ الْقِطْعَةَ إِلَى الْمَكَانِ اللَّامِعِ!',
-			great: 'رَائِعٌ!',
-			super: 'مُمْتَازٌ!',
-			nice: 'أَحْسَنْتَ!',
-			wrong: 'أُوبْس! جَرِّبِ الْقِطْعَةَ الْأُخْرَى!',
-			last: 'بَقِيَتْ قِطْعَةٌ وَاحِدَةٌ!',
-			done_tower: 'يَا سَلَامُ! بَنَيْتَ بُرْجَ قَوْسِ قُزَحَ!',
-			done_duck: 'كْوَاك كْوَاك! بَنَيْتَ بَطَّةً!',
-			done_car: 'بْرُوم بْرُوم! بَنَيْتَ سَيَّارَةَ سِبَاقٍ!',
-			done_rocket: 'ثَلَاثَة، اِثْنَان، وَاحِد… اِنْطَلِقْ!',
-			done_house: 'بَنَيْتَ بَيْتًا جَمِيلًا!',
-			free: 'اِبْنِ أَيَّ شَيْءٍ تُحِبُّهُ!',
-			clear: 'نَظِيفٌ! هَيَّا نَبْنِي مِنْ جَدِيدٍ!'
-		},
-		en: {
-			welcome: "Let's build with bricks!",
-			pick: 'What shall we build today?',
-			howto: 'Drag the brick to the shiny spot!',
-			great: 'Great!',
-			super: 'Super!',
-			nice: 'Well done!',
-			wrong: 'Oops! Try the other brick!',
-			last: 'Just one more brick!',
-			done_tower: 'Wow! You built a rainbow tower!',
-			done_duck: 'Quack quack! You built a duck!',
-			done_car: 'Vroom vroom! You built a race car!',
-			done_rocket: 'Three, two, one… blast off!',
-			done_house: 'You built a lovely house!',
-			free: 'Build anything you like!',
-			clear: "All clean! Let's build again!"
-		}
-	};
-
+/* Brick Builder: every word on the screen, in Arabic (with harakat) and English. There is no spoken voice in this game.
+   The children's names are kid_laith / kid_faris: change them here only. */
+(function () {
+	'use strict';
 	const UI = {
 		ar: {
 			title: 'عَالَمُ الْمُكَعَّبَاتِ',
@@ -52,6 +14,45 @@
 			car: 'سَيَّارَةُ سِبَاقٍ',
 			rocket: 'صَارُوخٌ',
 			house: 'بَيْتٌ',
+			robot: 'رُوبُوتٌ',
+			train: 'قِطَارٌ',
+			dino: 'دِينَاصُورٌ',
+			boat: 'قَارِبٌ',
+			plane: 'طَائِرَةٌ',
+			truck: 'سَيَّارَةُ إِطْفَاءٍ',
+			tree: 'شَجَرَةُ تُفَّاحٍ',
+			bridge: 'جِسْرٌ',
+			m_build: 'اِبْنِ',
+			m_adv: 'مُغَامَرَاتٌ',
+			m_puzzle: 'أَلْغَازٌ',
+			m_free: 'بِنَاءٌ حُرٌّ',
+			m_world: 'عَالَمِي',
+			newbuild: 'بِنَاءٌ جَدِيدٌ',
+			lv_little: 'بَنَّاءٌ صَغِيرٌ',
+			lv_creative: 'بَنَّاءٌ مُبْدِعٌ',
+			lv_master: 'بَنَّاءٌ مَاهِرٌ',
+			kid_laith: 'لَيْث',
+			kid_faris: 'فَارِس',
+			hint: 'مُسَاعَدَةٌ',
+			view: 'الْمَنْظَرُ',
+			undo: 'تَرَاجُعٌ',
+			redo: 'إِعَادَةٌ',
+			playit: 'اِلْعَبْ بِهَا',
+			build: 'عُدْ لِلْبِنَاءِ',
+			keep: 'اِحْفَظْهَا',
+			peek: 'الشَّكْلُ النِّهَائِيُّ',
+			act_horn: 'بُوقٌ',
+			act_toot: 'صَفَّارَةٌ',
+			act_siren: 'إِنْذَارٌ',
+			act_quack: 'كْوَاك',
+			act_roar: 'زَئِيرٌ',
+			act_dance: 'اُرْقُصْ',
+			act_loop: 'دَوْرَةٌ',
+			act_jump: 'اِقْفِزْ',
+			act_launch: 'اِنْطَلِقْ',
+			act_tune: 'لَحْنٌ',
+			act_night: 'لَيْلٌ وَنَهَارٌ',
+			act_shake: 'هُزَّ',
 			bricks: '{n} قِطَع',
 			done: 'بَنَيْتَهَا!',
 			next: 'التَّالِي',
@@ -73,6 +74,45 @@
 			car: 'Race car',
 			rocket: 'Rocket',
 			house: 'House',
+			robot: 'Robot',
+			train: 'Train',
+			dino: 'Dinosaur',
+			boat: 'Boat',
+			plane: 'Airplane',
+			truck: 'Fire truck',
+			tree: 'Apple tree',
+			bridge: 'Bridge',
+			m_build: 'Build',
+			m_adv: 'Adventures',
+			m_puzzle: 'Puzzles',
+			m_free: 'Free build',
+			m_world: 'My world',
+			newbuild: 'New build',
+			lv_little: 'Little builder',
+			lv_creative: 'Creative builder',
+			lv_master: 'Master builder',
+			kid_laith: 'Laith',
+			kid_faris: 'Faris',
+			hint: 'Help',
+			view: 'Reset the view',
+			undo: 'Undo',
+			redo: 'Redo',
+			playit: 'Play with it',
+			build: 'Back to building',
+			keep: 'Keep it',
+			peek: 'The finished model',
+			act_horn: 'Horn',
+			act_toot: 'Whistle',
+			act_siren: 'Siren',
+			act_quack: 'Quack',
+			act_roar: 'Roar',
+			act_dance: 'Dance',
+			act_loop: 'Loop',
+			act_jump: 'Jump',
+			act_launch: 'Blast off',
+			act_tune: 'Play a tune',
+			act_night: 'Day and night',
+			act_shake: 'Shake',
 			bricks: '{n} bricks',
 			done: 'You built it!',
 			next: 'Next',
@@ -85,5 +125,5 @@
 		}
 	};
 
-	window.BB_WORDS = {SAY, UI};
+	window.BB_WORDS = {UI};
 })();

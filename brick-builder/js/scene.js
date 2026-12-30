@@ -8,6 +8,9 @@
 	const T = window.THREE;
 	const rand = (a, b) => a + Math.random() * (b - a);
 	const pickOf = (list) => list[Math.floor(Math.random() * list.length)];
+	const tones = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, new T.Color(v)]));
+	const DAY = tones({top: '#58b9f5', mid: '#a8dcfb', bottom: '#fff3df', fog: '#bfe5fb'});
+	const NIGHT = tones({top: '#070b2e', mid: '#1b2463', bottom: '#3a2f6e', fog: '#141a4a'});
 
 	/* ---------- the table ---------- */
 	function woodTexture() {
@@ -45,14 +48,49 @@
 			const top = new T.Mesh(new T.CylinderGeometry(30, 30, 1, 96), new T.MeshStandardMaterial({map: tex, roughness: 0.62, metalness: 0}));
 			top.position.y = -0.5;
 			top.receiveShadow = true;
+			this.top = top;
 			g.add(top);
 			const rim = new T.Mesh(new T.TorusGeometry(30, 0.5, 12, 96), K.mat.matte('#d9ad6e', {rough: 0.6}));
 			rim.rotation.x = Math.PI / 2;
 			rim.position.y = -0.5;
 			g.add(rim);
-			stage.scene.add(K.sky({top: '#58b9f5', mid: '#a8dcfb', bottom: '#fff3df', sunDir: new T.Vector3(-0.5, 0.5, -0.6)}));
+			this.sky = K.sky({top: DAY.top, mid: DAY.mid, bottom: DAY.bottom, sunDir: new T.Vector3(-0.5, 0.5, -0.6)});
+			stage.scene.add(this.sky);
 			stage.scene.add(g);
-			stage.scene.fog = new T.Fog('#bfe5fb', 60, 140);
+			stage.scene.fog = new T.Fog(DAY.fog, 60, 140);
+			// the haze belongs to the far edge of the table: when the camera backs off (a tall, narrow screen) it backs off too
+			stage.scene.onBeforeRender = (r, sc, cam) => {
+				sc.fog.near = Math.max(60, cam.position.length() * 1.5);
+				sc.fog.far = sc.fog.near + 80;
+			};
+		}
+
+		// k: 0 = the sunny day, 1 = a starry night (the rocket's trip, bedtime at the house)
+		night(k) {
+			if (k === this.dark) return;
+			this.dark = k;
+			const st = this.stage;
+			const u = this.sky.material.uniforms;
+			['top', 'mid', 'bottom'].forEach((n) => u[n].value.copy(DAY[n]).lerp(NIGHT[n], k));
+			u.sunColor.value.set('#fff6d5').multiplyScalar(1 - k);
+			st.scene.fog.color.copy(DAY.fog).lerp(NIGHT.fog, k);
+			st.sun.intensity = 2.6 - 1.9 * k;
+			st.hemi.intensity = 1.05 - 0.55 * k;
+			st.scene.environmentIntensity = 0.55 - 0.3 * k;
+			if (!this.stars && k > 0) {
+				const pos = [];
+				for (let i = 0; i < 420; i++) pos.push(...new T.Vector3().randomDirection().multiplyScalar(130).toArray());
+				const g = new T.BufferGeometry();
+				g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+				this.stars = new T.Points(g, new T.PointsMaterial({color: new T.Color(3, 3, 3), size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false, toneMapped: false}));
+				this.stars.frustumCulled = false;
+				this.stars.renderOrder = -9;
+				st.scene.add(this.stars);
+			}
+			if (this.stars) {
+				this.stars.material.opacity = k;
+				this.stars.visible = k > 0.01;
+			}
 		}
 
 		// loose bricks lying around a w x d area (a real play table is never tidy)
@@ -95,12 +133,17 @@
 	}
 	BB.randomPart = randomPart;
 
-	/* ---------- the heap: a box of bricks tipped out on the table ---------- */
+	/* ---------- the heap: a box of bricks tipped out on the table ----------
+	   360 bricks would be 360 things to draw (twice: once more for their shadows). Bricks of one shape are drawn together instead
+	   (one instanced mesh per shape, each brick with its own colour and place), and once the heap lies still its shadows are kept
+	   rather than drawn again every frame. Each brick is still its own little "holder" that tweens can move, so it can rain in and hop. */
 	BB.Pile = class {
 		constructor(stage, {halfW = 15, halfD = 10, count = 150, maxH = 2.2} = {}) {
 			this.stage = stage;
 			this.group = new T.Group();
 			this.bricks = [];
+			this.busy = 0;
+			const shapes = new Map(); // geometry -> the bricks of that shape
 			const cell = 0.5;
 			const nx = Math.ceil((halfW * 2 + 6) / cell);
 			const nz = Math.ceil((halfD * 2 + 6) / cell);
@@ -110,7 +153,7 @@
 			for (let n = 0; n < count; n++) {
 				const p = randomPart();
 				if (p.k === 'r' && Math.random() < 0.6) p.k = 'b';
-				const br = BB.brick(p);
+				const geo = BB.brick(p).userData.mesh.geometry;
 				const f = BB.foot(p);
 				const H = BB.height(p);
 				// lean toward the middle a bit so the heap is fuller where the title sits
@@ -151,9 +194,7 @@
 					rz = Math.PI / 2 + tiltZ * 0.5;
 					lift = (f.w * 0.5) | 0 || 0.5;
 				}
-				const holder = new T.Group();
-				br.position.y = -H / 2; // spin round the brick's middle
-				holder.add(br);
+				const holder = new T.Object3D(); // never drawn itself: it carries the brick's place into its instanced mesh
 				holder.position.set(x, top + lift, z);
 				holder.rotation.set(rx, yaw, rz, 'YXZ');
 				const restY = holder.position.y;
@@ -161,22 +202,86 @@
 					const k = iz(pz) * nx + ix(px);
 					hf[k] = Math.max(hf[k], top + (side ? lift * 2 : H) * 0.92);
 				});
-				holder.userData = {restY, rest: holder.rotation.clone(), part: p, delay: n};
-				this.group.add(holder);
+				holder.userData = {restY, rest: holder.rotation.clone(), part: p, delay: n, half: H / 2};
+				if (!shapes.has(geo)) shapes.set(geo, []);
+				shapes.get(geo).push(holder);
 				this.bricks.push(holder);
 			}
+			const plastic = BB.plastic('#ffffff'); // each brick's own colour multiplies this white
+			const tint = new T.Color();
+			this.meshes = [...shapes].map(([geo, list]) => {
+				const im = new T.InstancedMesh(geo, plastic, list.length);
+				im.castShadow = im.receiveShadow = true;
+				im.frustumCulled = false;
+				list.forEach((h, i) => {
+					h.userData.mesh = im;
+					h.userData.index = i;
+					im.setColorAt(i, tint.set(BB.COLORS[h.userData.part.c]));
+				});
+				im.userData.list = list;
+				this.group.add(im);
+
+				return im;
+			});
 			stage.world.add(this.group);
+			this.sync();
+			this.still(false);
+		}
+
+		// write every holder's place into its instanced mesh (the brick spins round its middle, so it hangs half its height below)
+		sync() {
+			const m = this._m || (this._m = new T.Matrix4());
+			const off = this._o || (this._o = new T.Matrix4());
+			this.bricks.forEach((h) => {
+				h.updateMatrix();
+				m.multiplyMatrices(h.matrix, off.makeTranslation(0, -h.userData.half, 0));
+				h.userData.mesh.setMatrixAt(h.userData.index, m);
+			});
+			this.meshes.forEach((im) => {
+				im.instanceMatrix.needsUpdate = true;
+				im.boundingSphere = null; // taps are tested against where the bricks are now
+			});
+		}
+
+		// lying still: the shadows are drawn once and kept
+		still(yes) {
+			const sm = this.stage.renderer.shadowMap;
+			sm.autoUpdate = !yes;
+			sm.needsUpdate = true;
+		}
+
+		update(dt) {
+			if (this.busy <= 0) return;
+			this.busy -= dt;
+			this.sync();
+			if (this.busy <= 0) this.still(true);
+			else this.still(false);
+		}
+
+		// the brick under the finger
+		hit(p) {
+			const s = this.stage;
+			const rc = this._rc || (this._rc = new T.Raycaster());
+			rc.setFromCamera(new T.Vector2((p.x / s.w) * 2 - 1, -(p.y / s.h) * 2 + 1), s.camera);
+			const hit = rc.intersectObjects(this.meshes, false)[0];
+
+			return hit ? hit.object.userData.list[hit.instanceId] : null;
+		}
+
+		dispose() {
+			this.still(false);
 		}
 
 		// the bricks rain down onto the table, a few at a time
 		rainIn(onClick) {
 			const s = this.stage;
+			this.busy = 0.15 + this.bricks.length * 0.012 + 1.2;
 			this.bricks.forEach((b, i) => {
 				const d = b.userData;
-				b.visible = false;
+				b.scale.setScalar(0); // not here yet
 				const at = 0.15 + i * 0.012 + Math.random() * 0.1;
 				s.later(at, () => {
-					b.visible = true;
+					b.scale.setScalar(1);
 					b.position.y = d.restY + rand(12, 18);
 					b.rotation.set(rand(-3, 3), rand(0, 6), rand(-3, 3));
 					s.tweens.to(b.position, {y: d.restY}, {duration: rand(0.45, 0.6), ease: 'bounceOut'});
@@ -193,6 +298,7 @@
 			const s = this.stage;
 			if (b.userData.hopping) return;
 			b.userData.hopping = true;
+			this.busy = Math.max(this.busy, 1);
 			const d = b.userData;
 			s.tweens.to(b.position, {y: d.restY + 3.2}, {duration: 0.28, ease: 'quadOut'});
 			s.tweens.to(b.rotation, {y: d.rest.y + Math.PI * 2}, {duration: 0.6, ease: 'cubicOut'});

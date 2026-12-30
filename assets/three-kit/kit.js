@@ -254,10 +254,13 @@
 
 	/* ---------- the stage: renderer, scene, camera, light, loop, pointers ---------- */
 	class Stage {
-		constructor(parent, {background = '#9fe0ff', fov = 34, shadows = true, maxRatio = 2} = {}) {
+		// smooth: true = a game that is dragged with a finger (Brick Builder): 60 pictures a second at the screen's own sharpness,
+		// stepping down by itself on a device that can't keep up. Everything else keeps the cool defaults above.
+		constructor(parent, {background = '#9fe0ff', fov = 34, shadows = true, maxRatio = 2, smooth = false} = {}) {
 			this.parent = parent;
-			const r = (this.renderer = new T.WebGLRenderer({antialias: true, powerPreference: 'low-power', stencil: false}));
-			this.maxRatio = Math.min(maxRatio, window.devicePixelRatio || 1, COOL.ratio);
+			this.fps = smooth ? 60 : COOL.fps;
+			const r = (this.renderer = new T.WebGLRenderer({antialias: true, powerPreference: smooth ? 'high-performance' : 'low-power', stencil: false}));
+			this.maxRatio = Math.min(maxRatio, window.devicePixelRatio || 1, smooth ? maxRatio : COOL.ratio);
 			this.ratio = this.maxRatio;
 			r.setPixelRatio(this.ratio);
 			r.outputColorSpace = T.SRGBColorSpace;
@@ -346,7 +349,7 @@
 			const busy = this.ptrs.size > 0 || this.keysDown.size > 0;
 			if (!busy && performance.now() - this.active > COOL.idleAfter * 1000) return COOL.restFps;
 
-			return COOL.fps;
+			return this.fps;
 		}
 
 		// the browser calls this at the screen's refresh rate (60-120 Hz); only draw when the budget allows
@@ -618,7 +621,8 @@
 			}
 			if (this.onFrame) this.onFrame(dt, this.time, real);
 			this.placeCamera(this.paused ? 0 : real);
-			this.renderer.render(this.scene, this.camera);
+			if (this.draw) this.draw(); // a game with its own picture pipeline (Brick Builder's look.js)
+			else this.renderer.render(this.scene, this.camera);
 		}
 
 		tunePerf(real) {
@@ -630,8 +634,14 @@
 			const avg = P.acc / P.n;
 			P.acc = 0;
 			P.n = 0;
-			if (this.fpsNow < COOL.fps) return; // resting on purpose, not struggling
-			if (avg > 1.25 / COOL.fps && this.ratio > COOL.minRatio) {
+			if (this.fpsNow < this.fps) return; // resting on purpose, not struggling
+			if (avg > 1.25 / this.fps && this.ratio <= COOL.minRatio && this.fps > COOL.fps) {
+				// already as soft as it gets and still behind: a steady 30 beats a stuttering 60
+				if (++P.slow >= 2) {
+					this.fps = COOL.fps;
+					P.slow = 0;
+				}
+			} else if (avg > 1.25 / this.fps && this.ratio > COOL.minRatio) {
 				P.slow++;
 				if (P.slow >= 2) {
 					this.ratio = Math.max(COOL.minRatio, this.ratio - 0.125);

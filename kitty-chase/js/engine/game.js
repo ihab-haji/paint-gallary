@@ -1,0 +1,487 @@
+/* Kitty Chase — KC.Game: owns the renderer, the frame loop and the flow menu -> showroom -> run -> game over.
+   The sim runs in fixed 1/120 s steps and drawing interpolates between the last two, so play feels the same at any frame rate.
+   Quality: 'high' | 'low' tiers (shadows, sea detail, draw distance, particles) plus an adaptive pixel ratio driven by measured frame time. */
+(function () {
+	'use strict';
+	var KC = window.KC, THREE = window.THREE, L = KC.Look, W = KC.World, T = KC.Track, O = KC.Obstacles, Pk = KC.Pickups, PL = KC.Player, C = KC.Cam, FX = KC.FX, In = KC.Input;
+	var H = 1 / 120, MILE = 800, STAGE_Y = 0.265, HOME = -6, STEPS = ['left', 'right', 'jump', 'slide'], NEED = 'LRJS';
+	var G = KC.Game = {paused: false, stats: {score: 0, coins: 0, mult: 1, distance: 0, speed: 0, best: 0, powerups: PL.list, shieldState: 0, lives: 2, alive: false}};
+	var g = {built: false, ready: null, phase: 'boot', mode: 'menu', want: 'auto', quality: 'high', opt: {}, kids: {}, kidId: null, cat: null, catS: {m: 'menu', t: 0}, run: null, bot: null,
+		t: 0, acc: 0, last: 0, raf: 0, ft: 16, ptimer: 0, good: 0, dpr: 1, dprMax: 2, dprCeil: 9, lockDpr: 0, lost: false, dirty: false, stageK: 0, turn: Math.PI, emoteT: 5,
+		score: 0, nextMile: MILE, best: {}, beaten: false, tut: null, resumeK: 1, coinT: 0, botAcc: 0, botTut: 0, overT: 0, audT: 0, listeners: []};
+	var focus = {x: 0, y: 0, z: 0, floor: 0, k: 0, boost: false, fly: false}, fxs = {x: 0, y: 0, z: 0, shield: 0, aura: 0, blink: false, fly: false, lines: 0};
+	// what each tier draws. refl: 1 = the water mirror every frame, 2 = every other frame, 0 = sky colour instead
+	var TIER = {
+		high: {post: true, msaa: 4, levels: 3, taps: 28, refl: 1, shadow: true, dpr: 2},
+		medium: {post: true, msaa: 2, levels: 3, taps: 14, refl: 2, shadow: true, dpr: 1.5},
+		low: {post: false, refl: 0, shadow: false, dpr: 1.25}
+	};
+	var sunV = new THREE.Vector3(), camV = new THREE.Vector3(), sunUv = new THREE.Vector2();
+	G.debug = g;
+	// test hook: brightness of the frame as it is shown (sRGB): mean luminance, the share of clipped-white and near-black pixels, and the 99th percentile
+	G.histogram = function () {
+		var gl = g.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4), bins = new Uint32Array(256), i, n = 0, sum = 0, clip = 0, l, acc = 0, p99 = 255;
+		render(); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+		for (i = 0; i < px.length; i += 16) { l = 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; sum += l; n++; bins[l | 0]++; if (px[i] > 250 && px[i + 1] > 250 && px[i + 2] > 250) clip++; }
+		for (i = 0; i < 256; i++) { acc += bins[i]; if (acc >= n * 0.99) { p99 = i; break; } }
+		return {mean: +(sum / n / 255).toFixed(3), clipped: +(clip / n).toFixed(4), dark: +((bins[0] + bins[1] + bins[2] + bins[3] + bins[4] + bins[5] + bins[6] + bins[7] + bins[8] + bins[9] + bins[10] + bins[11] + bins[12] + bins[13] + bins[14] + bins[15] + bins[16] + bins[17] + bins[18] + bins[19]) / n).toFixed(4), p99: +(p99 / 255).toFixed(3)};
+	};
+
+	function emit(n, d) { KC.bus.emit(n, d); }
+	function sfx(n, o) { PL.sfx(n, o); }
+	function kid() { return g.kids[g.kidId]; }
+	function ids() { return KC.Kids && KC.Kids.list ? KC.Kids.list.map(function (k) { return k.id; }) : ['laith', 'faris']; }
+	function bestOf(id) { var S = KC.Store; return Math.max(g.best[id] || 0, S && S.bestFor ? S.bestFor(id) || 0 : 0); }
+	function on(el, ev, fn, o) { el.addEventListener(ev, fn, o); g.listeners.push([el, ev, fn, o]); }
+
+	// stand-in with the same shape as a kid or the cat, used when their scripts are not loaded (tools/engine-test.html?stub=1)
+	function stub(color, h) {
+		var root = new THREE.Group(), body = new THREE.Mesh(new THREE.CapsuleGeometry(h * 0.21, h * 0.58, 4, 12), new THREE.MeshStandardMaterial({color: color, roughness: 0.55})), state = 'idle', t = 0;
+		body.position.y = h * 0.5; body.castShadow = true; root.add(body);
+		return {root: root, height: h, anchors: {}, stub: true,
+			play: function (s) { state = s; t = 0; return this; }, setLean: function (v) { body.rotation.z = -(v || 0) * 0.25; }, setSpeed: function () {}, setGrounded: function () {},
+			update: function (dt) { t += dt; var low = state === 'slide' || state === 'sad' || state === 'sit'; body.scale.y = low ? 0.5 : 1; body.position.y = h * (low ? 0.25 : 0.5) + (state === 'run' ? Math.abs(Math.sin(t * 11)) * 0.07 : 0); },
+			dispose: function () { body.geometry.dispose(); body.material.dispose(); }};
+	}
+	function buildKid(id, i) {
+		var k = KC.Kids && KC.Kids.build && !g.opt.stub ? KC.Kids.build(id, {quality: g.quality}) : stub(i ? 0xff5a3c : 0xc2334d, i ? 1.08 : 1.25);
+		k.root.visible = false; k.root.rotation.y = Math.PI; k.sc = 0; g.scene.add(k.root); g.kids[id] = k;
+	}
+	function buildCat() {
+		var c = KC.Cat && KC.Cat.build && !g.opt.stub ? KC.Cat.build({quality: g.quality}) : stub(0xfffaf0, 0.5);
+		g.scene.add(c.root); g.cat = c;
+	}
+
+	/* ---------- quality ---------- */
+	function setDpr(d) { g.dpr = d; g.renderer.setPixelRatio(d); size(); }
+	function applyQuality(q) {
+		var f = W.fog(q), sys = window.devicePixelRatio || 1, t = TIER[q];
+		g.quality = q;
+		g.lights.shadows(t.shadow); g.blob.visible = false;
+		g.scene.fog.near = f[0]; g.scene.fog.far = f[1];
+		L.setTier(g.mats, q); L.refl.on.value = t.refl ? 1 : 0;
+		W.setQuality(q); FX.setQuality(q === 'low' ? 'low' : 'high'); W.setTime(g.tod || 0, g.lights, t.post);
+		if (t.post && !g.post) g.post = L.makePost(g.renderer);
+		if (t.refl && !g.refl) g.refl = L.makeReflector(g.renderer);
+		g.dprMax = g.lockDpr || Math.min(sys, t.dpr); g.dprCeil = 9;
+		setDpr(Math.min(g.dprMax, g.lockDpr || g.dpr || sys));
+		// materials are compiled with or without shadows
+		g.scene.traverse(function (o) { if (o.material && o.material.isMaterial) o.material.needsUpdate = true; });
+	}
+	// measured frame time drives the pixel ratio; on 'auto' it also drops the tier when the smallest ratio is still too slow
+	function perf(dt) {
+		g.ft += (dt * 1000 - g.ft) * 0.06; g.ptimer += dt;
+		if (g.ptimer < 1.5 || g.t < 3) return;
+		g.ptimer = 0;
+		if (g.lockDpr) return;
+		if (g.ft > 18) {
+			// too slow: first fewer pixels, then (on auto) a lighter tier: high -> medium -> low
+			g.good = 0;
+			if (g.dpr > 1.5) { g.dprCeil = g.dpr - 0.01; setDpr(1.5); }
+			else if (g.want === 'auto' && g.quality === 'high') applyQuality('medium');
+			else if (g.dpr > 1.25) { g.dprCeil = g.dpr - 0.01; setDpr(1.25); }
+			else if (g.want === 'auto' && g.quality === 'medium') applyQuality('low');
+			else if (g.dpr > 1.01) { g.dprCeil = g.dpr - 0.01; setDpr(1); }
+		} else if (g.ft < 12.5 && ++g.good >= 4) {
+			g.good = 0;
+			if (g.dpr + 0.25 <= Math.min(g.dprMax, g.dprCeil)) setDpr(g.dpr + 0.25);
+		}
+	}
+	G.settings = function (o) {
+		o = o || {};
+		if (o.shake !== undefined) C.shakeOn = !!o.shake;
+		if (o.reducedMotion !== undefined) C.calm = !!o.reducedMotion;
+		if (o.dpr !== undefined) { g.lockDpr = +o.dpr || 0; if (g.built) applyQuality(g.quality); }
+		if (o.quality && o.quality !== g.want && (o.quality === 'auto' || TIER[o.quality])) {
+			g.want = o.quality;
+			if (g.built && o.quality !== 'auto' && o.quality !== g.quality) applyQuality(o.quality);
+		}
+	};
+
+	/* ---------- setup ---------- */
+	function size() {
+		var w = g.host.clientWidth || window.innerWidth, h = g.host.clientHeight || window.innerHeight;
+		var t = TIER[g.quality], cv = g.renderer.domElement;
+		g.renderer.setSize(w, h, false); C.aspect = w / Math.max(1, h); g.dirty = true;
+		if (t.post && g.post) g.post.setSize(cv.width, cv.height, t); else if (g.post) g.post.free();
+		if (t.refl && g.refl) g.refl.setSize(cv.width >> 1, cv.height >> 1); else if (g.refl) g.refl.dispose();
+	}
+	function setup(host, opt) {
+		var r, cv, k;
+		for (k in opt) g.opt[k] = opt[k];
+		g.host = host;
+		g.quality = TIER[g.want] ? g.want : navigator.deviceMemory && navigator.deviceMemory <= 2 ? 'low' : navigator.deviceMemory && navigator.deviceMemory <= 4 ? 'medium' : 'high';
+		r = g.renderer = new THREE.WebGLRenderer({antialias: true, alpha: false, stencil: false, powerPreference: 'high-performance'});
+		L.setupRenderer(r); r.info.autoReset = false;   // one frame is several passes; the counters are reset once a frame
+		cv = r.domElement; cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;outline:none'; cv.setAttribute('aria-hidden', 'true');
+		if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+		host.appendChild(cv);
+		g.scene = new THREE.Scene(); g.scene.fog = new THREE.Fog(L.FOG, 70, 330);
+		g.camera = new THREE.PerspectiveCamera(50, 1, 0.3, 1500); g.scene.add(g.camera);
+		g.lights = L.lights(g.scene); g.lights.hemi.layers.enable(1); g.lights.sun.layers.enable(1); g.mats = L.makeMaterials(g.quality);
+		envMaps();
+		g.blob = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3).rotateX(-Math.PI / 2), g.mats.blob); g.blob.renderOrder = 2; g.scene.add(g.blob);
+		W.init(g.scene, g.mats, g.quality); O.init(g.scene, g.mats); Pk.init(g.scene, g.mats, g.quality); FX.init(g.scene, g.camera, g.mats, g.quality); C.init(g.camera);
+		Pk.onCoin = onCoin; Pk.onPower = function (p) { PL.give(p.id); };
+		g.tod = +g.opt.tod || 0;
+		applyQuality(g.quality);
+		on(window, 'resize', size); on(window, 'orientationchange', size);
+		if (window.ResizeObserver) { g.ro = new ResizeObserver(size); g.ro.observe(host); }
+		on(document, 'visibilitychange', function () { if (document.hidden) autoPause(); else g.last = performance.now(); });
+		on(window, 'blur', autoPause);
+		on(cv, 'webglcontextlost', function (e) { e.preventDefault(); g.lost = true; autoPause(); });
+		on(cv, 'webglcontextrestored', function () { g.lost = false; envMaps(); g.last = performance.now(); g.dirty = true; });
+		In.attach(host, onInput);
+	}
+	// a small sky for the glossy paint and the coins to reflect (the PMREM target has to be rebuilt after a lost context)
+	function envMaps() {
+		if (g.env) g.env.dispose();
+		g.env = L.makeEnv(g.renderer);
+		L.setEnv(g.mats, g.env.texture);
+	}
+	function autoPause() { if ((g.phase === 'run' || g.phase === 'intro') && !G.paused && !g.opt.noAutoPause) G.pause(); }
+	function later(fn) { return new Promise(function (res, rej) { setTimeout(function () { try { res(fn()); } catch (e) { rej(e); } }, 0); }); }
+
+	G.init = function (host, opt) {
+		if (g.ready) return g.ready;
+		g.ready = new Promise(function (resolve, reject) {
+			var list = ids();
+			try { setup(host, opt || {}); } catch (e) { reject(e); return; }
+			emit('load:progress', {p: 0.05});
+			W.build(function (p) { emit('load:progress', {p: 0.05 + p * 0.65}); })
+				.then(function () { return later(function () { buildKid(list[0], 0); emit('load:progress', {p: 0.8}); }); })
+				.then(function () { return later(function () { buildKid(list[1], 1); emit('load:progress', {p: 0.9}); }); })
+				.then(function () { return later(function () { buildCat(); emit('load:progress', {p: 0.95}); }); })
+				.then(function () {
+					return later(function () {
+						var want = g.mode;
+						g.built = true;
+						if (!g.kids[g.kidId]) g.kidId = list[0];
+						W.reset(+g.opt.seed || 1);
+						enterIdle(want === 'showroom' ? 'showroom' : 'menu', true);
+						g.mode = want;
+						g.last = performance.now();
+						// compile every shader and upload every texture now, behind the loading screen, not on the first jump
+						update(0.016);
+						try { g.renderer.compile(g.scene, g.camera); } catch (e) {}
+						g.raf = requestAnimationFrame(frame);
+						emit('load:progress', {p: 1}); emit('load:done');
+						if (g.mode === 'run') G.start();
+					});
+				}).then(resolve, reject);
+		});
+		return g.ready;
+	};
+
+	/* ---------- menu and showroom ---------- */
+	function catHome() {
+		var c = g.cat;
+		if (c.root.parent !== g.scene) g.scene.add(c.root);
+		c.root.visible = true; c.root.scale.setScalar(1); c.root.rotation.set(0, Math.PI - 0.5, 0); c.play('sit');
+		g.catS.m = 'menu';
+	}
+	function enterIdle(mode, snap) {
+		var id, k;
+		g.phase = g.mode = mode; G.paused = false; G.stats.alive = false;
+		for (id in g.kids) {
+			k = g.kids[id]; k.root.rotation.set(0, Math.PI, 0); k.setLean(0); k.setSpeed(1);
+			if (snap) { k.sc = id === g.kidId || mode === 'showroom' ? 1 : 0; k.root.position.set(0, 0, HOME); }
+			k.play(mode === 'showroom' && id === g.kidId ? 'select' : 'idle');
+		}
+		g.turn = Math.PI; g.emoteT = 4;
+		if (snap) { catHome(); g.cat.root.position.set(0.85, 0, HOME + 0.35); g.stageK = mode === 'showroom' ? 1 : 0; W.setStageZ(HOME); }
+		C.setMode(mode, snap ? 0.001 : 1.1);
+	}
+	G.setMode = function (m) {
+		if (m !== 'menu' && m !== 'showroom' && m !== 'run') return;
+		if (!g.built) { g.mode = m; return; }
+		if (m === 'run') { G.start(); return; }
+		if (g.phase === 'run' || g.phase === 'intro' || g.phase === 'over') { g.mode = m; G.quit(); return; }
+		if (g.phase !== m) enterIdle(m, false);
+	};
+	G.setKid = function (id) {
+		var k;
+		if (!g.built) { g.kidId = id; return; }
+		if (!g.kids[id] || id === g.kidId || g.phase === 'run' || g.phase === 'intro' || g.phase === 'over') return;
+		k = kid(); if (k) k.play('idle');
+		g.kidId = id; k = kid();
+		if (g.phase === 'showroom') k.play('select'); else k.play('celebrate', {duration: 1.7, then: 'idle'});
+		g.emoteT = 7;
+	};
+	function idle(dt) {
+		var show = g.phase === 'showroom', id, k, sel, tx, tz, c = g.cat, y;
+		g.stageK = KC.damp(g.stageK, show ? 1 : 0, 8, dt); W.showStage(g.stageK); y = STAGE_Y * g.stageK;
+		for (id in g.kids) {
+			k = g.kids[id]; sel = id === g.kidId;
+			tx = show ? (sel ? -0.4 : 0.85) : 0; tz = HOME + (show ? (sel ? 0.55 : -0.5) : 0);
+			k.sc = KC.damp(k.sc, sel || show ? 1 : 0, 12, dt);
+			k.root.visible = k.sc > 0.03; k.root.scale.setScalar(Math.max(0.03, k.sc));
+			k.root.position.set(KC.damp(k.root.position.x, tx, 7, dt), y, KC.damp(k.root.position.z, tz, 7, dt));
+			k.root.rotation.y = KC.damp(k.root.rotation.y, Math.PI + (show && !sel ? -0.3 : 0), 7, dt);
+		}
+		// now and then the hero shows off
+		g.emoteT -= dt;
+		if (g.emoteT < 0 && !show) { g.emoteT = 9; kid().play('cool', {duration: 3.2, then: 'idle'}); }
+		if (g.catS.m === 'menu') c.root.position.set(KC.damp(c.root.position.x, show ? -1.2 : 0.85, 6, dt), y, KC.damp(c.root.position.z, HOME + (show ? 0.8 : 0.35), 6, dt));
+		k = kid();
+		FX.spot(show && g.stageK > 0.6, k.root.position.x, y, k.root.position.z);
+		focus.x = show ? 0.15 : 0; focus.y = y; focus.z = HOME; focus.floor = y; focus.k = 0; focus.boost = focus.fly = false;
+	}
+
+	/* ---------- the run ---------- */
+	G.start = function () {
+		var id, k, tpl = null, i, d0 = (+g.opt.dist || 0) - HOME, tut;
+		if (!g.built) { g.mode = 'run'; return; }
+		if (g.phase === 'intro' || g.phase === 'run') return;
+		if (g.phase === 'over') G.quit();
+		k = kid();
+		for (id in g.kids) { g.kids[id].sc = id === g.kidId ? 1 : 0; g.kids[id].root.visible = id === g.kidId; g.kids[id].root.scale.setScalar(1); }
+		g.stageK = 0; W.showStage(0); FX.spot(false);
+		k.root.position.set(0, 0, -d0); g.turn = Math.PI;
+		if (g.opt.only) for (i = 0; i < T.TEMPLATES.length; i++) if (T.TEMPLATES[i].id === g.opt.only) tpl = T.TEMPLATES[i];
+		tut = g.opt.tutorial !== undefined ? !!g.opt.tutorial : !!(KC.Store && KC.Store.tutorialDone === false);
+		g.seed = +g.opt.seed || ((Math.random() * 1e9) | 0) + 1;
+		g.run = new T.Run({seed: g.seed, z0: -d0 - 8, tutorial: tut, forcePower: g.opt.power || null, only: tpl, onSpawn: O.spawn, onDespawn: O.despawn});
+		if (g.opt.power) g.run.nextPower = d0 + 30;
+		g.bot = g.opt.autoplay ? new T.Bot(g.run) : null; g.botAcc = 0; g.botTut = 0;
+		g.tut = tut ? {ch: null, i: 0, shown: false, got: false} : null;
+		PL.reset(k, 1, -d0); PL.base = Math.max(1, (KC.Store && KC.Store.mult && KC.Store.mult()) || 1); PL.slow = 0.25;
+		if (d0 + HOME) C.rebase(-d0 - HOME);
+		g.d0 = d0; g.score = 0; g.nextMile = (Math.floor(d0 / MILE) + 1) * MILE; g.beaten = false; g.acc = 0; g.introT = 0; g.resumeK = 1;
+		var st = G.stats; st.score = 0; st.coins = 0; st.mult = PL.mult(); st.distance = 0; st.speed = 0; st.best = bestOf(g.kidId); st.shieldState = 0; st.lives = 2; st.alive = true;
+		g.phase = 'intro'; g.mode = 'run'; G.paused = false;
+		C.setMode('run', 1.5, C.calm ? 0 : 1, {x: 0, floor: 0});
+		// the cat bolts down the street
+		g.cat.play('run'); g.catS.m = 'dash'; g.catS.t = 0; g.cat.root.rotation.set(0, 0, 0); g.cat.root.position.z -= d0 + HOME; sfx('cat');
+		emit('run:start');
+	};
+	function act(a) { return PL.input(a); }
+	function onInput(a) {
+		var tu = g.tut;
+		if (a === 'pause' || a === 'esc') {
+			if (a === 'esc' && KC.UI) return false;   // the screens handle Esc themselves
+			if (g.phase !== 'run' && g.phase !== 'intro') return false;
+			if (G.paused) G.resume(); else G.pause();
+			return true;
+		}
+		if (g.phase !== 'run' || G.paused || g.bot) return false;
+		// while the tutorial teaches a move, only that move counts
+		if (tu && tu.i < 4) { if (tu.shown && a === NEED.charAt(tu.i)) tu.got = true; return true; }
+		act(a);
+		return true;
+	}
+	// first run: time slows to a stop in front of each of four obstacles until the right swipe comes. Returns the time scale.
+	function tutorial(dt) {
+		var tu = g.tut, s = PL.s, v = PL.v || 9, i, d, need, win, stop;
+		if (!tu.ch) { for (i = 0; i < g.run.chunks.length; i++) if (g.run.chunks[i].tut) tu.ch = g.run.chunks[i]; if (!tu.ch) return 1; }
+		if (tu.i >= 4) return 1;
+		d = s.z - tu.ch.tut[tu.i]; need = NEED.charAt(tu.i);
+		if (!tu.shown) { if (d > v * 1.3) return 1; tu.shown = true; g.botTut = 0; emit('tutorial', {step: STEPS[tu.i]}); }
+		// win: from here on the move is sure to clear it; stop: where time stands still
+		win = need === 'J' ? 0.52 * v - 0.6 : need === 'S' ? 0.6 * v - 0.5 : 1.3 * v; stop = need === 'J' || need === 'S' ? 0.3 * v : 0.45 * v;
+		if (g.bot && (g.botTut += dt) > 0.7) tu.got = true;
+		if (tu.got) {
+			if (d > win) return 1;
+			act(need); tu.got = false; tu.shown = false; tu.i++;
+			if (tu.i >= 4) emit('tutorial', {step: 'done'});
+			return 1;
+		}
+		return KC.clamp((d - stop) / (v * 0.5), 0, 1);
+	}
+	function onCoin(c) {
+		var st = G.stats;
+		st.coins++; emit('coin', {total: st.coins});
+		if (g.t - g.coinT > 0.045) { g.coinT = g.t; sfx('coin'); }
+		FX.coin(c.x, c.y, c.z, -PL.v);
+	}
+	function placeCat() {
+		var sp = W.roofSpot(PL.s.z - 75), c = g.cat;
+		if (!sp || sp.z > PL.s.z - 30) return;
+		if (c.root.parent !== g.scene) g.scene.add(c.root);
+		c.root.position.set(sp.x, sp.y, sp.z); c.root.rotation.set(0, 2.1, 0); c.root.scale.setScalar(1.6); c.root.visible = true; c.play('peek');
+		g.catS.m = 'peek';
+	}
+	function simStep() {
+		var s = PL.s, st = G.stats, z0 = s.z, v = T.speedAt(-s.z) * PL.slow * (PL.left.boost > 0 ? 1.7 : 1), a, i, o, m;
+		if (g.opt.speed) v = +g.opt.speed;
+		if (g.bot && !(g.tut && g.tut.i < 4)) {
+			g.botAcc += H;
+			if (g.botAcc >= T.LD) { g.botAcc -= T.LD; if (!PL.fly && !(PL.left.boost > 0)) { a = g.bot.decide(s, v, 1.7); if (a) act(a); } }
+		}
+		g.run.update(s.z, H, 1);
+		PL.step(H, v, g.run);
+		Pk.step(g.run, s, PL.left.magnet > 0, PL.fly, H);
+		m = PL.mult();
+		g.score += (z0 - s.z) * m + PL.points * m; PL.points = 0;
+		st.score = g.score; st.distance = -s.z - g.d0; st.speed = v; st.mult = m; st.shieldState = PL.left.shield > 0 ? 1 : 0; st.lives = PL.sinceHit < 6 ? 1 : 2;
+		for (i = 0; i < g.run.movers.length; i++) { o = g.run.movers[i]; if (o.act && !o.passed && o.z + o.off - o.len > s.z) { o.passed = true; sfx('vehicle'); } }
+		if (-s.z >= g.nextMile) { g.nextMile += MILE; g.run.bonus = true; emit('milestone', {distance: Math.round(-s.z)}); sfx('milestone'); placeCat(); }
+		if (!g.beaten && st.best > 0 && g.score > st.best) { g.beaten = true; FX.confetti(s.x, s.y, s.z - 14); }
+		if (!PL.alive) gameOver();
+	}
+	function gameOver() {
+		var st = G.stats, s = PL.s, k = kid(), hc = PL.hitCol, nb = Math.floor(g.score) > st.best && g.score > 0, i, j, o, c, under, zb;
+		g.phase = 'over'; g.overT = 0; st.alive = false;
+		PL.list.length = 0; FX.reset();
+		// step back from what he ran into, and clear the space behind him where the camera will swing
+		zb = hc ? Math.min(s.z + 1.1, hc.z1 + hc.off + 0.75) : s.z; if (zb < s.z) zb = s.z;
+		for (i = 0; i < g.run.chunks.length; i++) for (j = 0; j < g.run.chunks[i].obs.length; j++) {
+			o = g.run.chunks[i].obs[j]; c = o.cols[0];
+			under = s.floor > 0 && Math.abs(o.x - s.x) < 1.3 && c.y1 <= s.floor + 0.05 && !c.ramp;
+			if (!under && o.z + o.off > zb + 0.4 && o.z + o.off - o.len < zb + 10) O.smash(o);
+		}
+		g.over = {x: s.x, y: s.floor > 0 && s.y >= s.floor - 0.5 ? s.floor : 0, z: zb};
+		k.root.visible = true; k.setLean(0); k.setSpeed(1); k.play('sad');
+		g.turn = 0; g.catS.m = 'hidden'; g.cat.root.visible = false;
+		g.best[g.kidId] = Math.max(g.best[g.kidId] || 0, Math.floor(g.score));
+		C.setMode('over', 1.5, 0, g.over);
+		if (nb) FX.confetti(g.over.x, g.over.y, g.over.z + 2);
+		emit('gameover', {score: Math.floor(g.score), coins: st.coins, distance: Math.floor(st.distance), kid: g.kidId, newBest: nb});
+	}
+	function over(dt) {
+		var k = kid(), c = g.cat, ov = g.over, cs = g.catS, a, sx;
+		g.overT += dt;
+		k.root.position.set(KC.damp(k.root.position.x, ov.x, 8, dt), KC.damp(k.root.position.y, ov.y, 10, dt), KC.damp(k.root.position.z, ov.z, 8, dt));
+		g.turn = KC.damp(g.turn, Math.PI, 5, dt); k.root.rotation.y = g.turn;
+		// she comes back, and the day ends with a cuddle
+		if (cs.m === 'hidden' && g.overT > 0.45) {
+			cs.m = 'return'; cs.t = 0; sx = ov.x > 0 ? -1 : 1;
+			if (c.root.parent !== g.scene) g.scene.add(c.root);
+			c.root.visible = true; c.root.scale.setScalar(1); c.root.position.set(ov.x + sx * 5, ov.y, ov.z + 2.2); c.root.rotation.set(0, sx > 0 ? Math.PI / 2 : -Math.PI / 2, 0); c.play('run'); sfx('cat');
+		} else if (cs.m === 'return') {
+			cs.t += dt; a = KC.smooth(Math.min(1, cs.t / 0.85)); sx = ov.x > 0 ? -1 : 1;
+			c.root.position.set(ov.x + sx * (5 - 4.45 * a), ov.y, ov.z + 2.2 - 1.75 * a);
+			if (cs.t >= 0.85) {
+				cs.m = 'cuddle'; k.play('cuddle');
+				if (k.anchors && k.anchors.cuddle) { k.anchors.cuddle.add(c.root); c.root.position.set(0, 0, 0); c.root.rotation.set(0, 0, 0); c.play('cuddle'); }
+				else { c.root.rotation.y = Math.PI; c.play('happy'); }
+			}
+		}
+		focus.x = ov.x; focus.y = ov.y; focus.z = ov.z; focus.floor = ov.y; focus.k = 0; focus.boost = focus.fly = false;
+	}
+	// the cat while a run is on: the dash at the start, then now and then a face on a rooftop
+	function catRun(dt) {
+		var c = g.cat, cs = g.catS, p = c.root.position, sp, k;
+		if (cs.m === 'dash') {
+			cs.t += dt; p.z -= (5 + cs.t * 17) * dt; p.x = KC.damp(p.x, 2.4, 2.5, dt); p.y = 0;
+			if (cs.t > 1.25) {
+				sp = W.roofSpot(p.z - 13);
+				if (sp && Math.abs(sp.z - (p.z - 13)) < 22) { cs.m = 'leap'; cs.t = 0; cs.x0 = p.x; cs.z0 = p.z; cs.x1 = sp.x; cs.y1 = sp.y; cs.z1 = sp.z; c.play('jump'); }
+				else if (cs.t > 3) { cs.m = 'hidden'; c.root.visible = false; }
+			}
+		} else if (cs.m === 'leap') {
+			cs.t += dt; k = Math.min(1, cs.t / 0.8);
+			p.set(cs.x0 + (cs.x1 - cs.x0) * k, cs.y1 * k + Math.sin(Math.PI * k) * 2.2, cs.z0 + (cs.z1 - cs.z0) * k);
+			c.root.rotation.y = -0.5 * k;
+			if (k >= 1) { cs.m = 'hidden'; c.root.visible = false; }
+		} else if (cs.m === 'peek') {
+			if (!cs.seen && p.z > PL.rz - 26) { cs.seen = true; emit('catspot'); sfx('cat'); c.play('happy'); }
+			if (p.z > PL.rz + 6) { cs.m = 'hidden'; cs.seen = false; c.root.visible = false; }
+		}
+	}
+
+	G.pause = function () { if ((g.phase !== 'run' && g.phase !== 'intro') || G.paused) return; G.paused = true; emit('pause'); };
+	G.resume = function () { if (!G.paused) return; G.paused = false; g.last = performance.now(); g.resumeK = 0.3; emit('resume'); };
+	// back to the menu, in a freshly shuffled town
+	G.quit = function () {
+		var m = g.mode === 'showroom' ? 'showroom' : 'menu';
+		if (!g.built || (g.phase !== 'run' && g.phase !== 'intro' && g.phase !== 'over')) return;
+		g.run = null; g.bot = null; g.tut = null; O.reset(); Pk.reset(); FX.reset(); PL.alive = false; PL.list.length = 0;
+		G.stats.alive = false;
+		W.reset(((Math.random() * 1e6) | 0) + 2);
+		enterIdle(m, true);
+	};
+
+	/* ---------- frame ---------- */
+	function update(dt) {
+		var ts = 1, n = 0, k = kid(), s = PL.s, id, a = 1, p, v, running = g.phase === 'run' || g.phase === 'intro';
+		g.t += dt; L.uTime.value = g.t;
+		// the day moves on with the run: morning, golden afternoon from about 600 m, sunset glow from about 2600 m
+		var td = g.opt.tod !== undefined ? +g.opt.tod : running || g.phase === 'over' ? KC.clamp((-s.z - 500) / 1500, 0, 1) + KC.clamp((-s.z - 2600) / 1600, 0, 1) : 0;
+		if (Math.abs(td - g.tod) > 0.002) { g.tod = td; W.setTime(td, g.lights, TIER[g.quality].post); }
+		if (g.phase === 'intro') {
+			g.introT += dt; g.run.update(PL.s.z, 0, 5);
+			if (g.introT > 0.3) { g.phase = 'run'; k.play('run'); PL.anim = 'run'; }
+		}
+		if (g.phase === 'run') {
+			if (g.tut && g.tut.i < 4) ts = tutorial(dt);
+			g.resumeK = Math.min(1, g.resumeK + dt * 1.4); ts *= g.resumeK;
+			g.acc += dt * ts;
+			while (g.acc >= H && n < 12 && g.phase === 'run') { simStep(); g.acc -= H; n++; }
+			if (n >= 12) g.acc = 0;
+			a = g.acc / H;
+		}
+		if (g.phase === 'over') over(dt);
+		else if (running) {
+			PL.render(g.phase === 'run' ? a : 1, dt * ts, g.t);
+			g.turn = KC.damp(g.turn, 0, 9, dt); k.root.rotation.y = g.turn;
+			catRun(dt);
+			v = PL.v; p = PL.list.length ? PL.list[PL.list.length - 1] : null;
+			focus.x = PL.rx; focus.y = PL.ry; focus.z = PL.rz; focus.floor = s.ground ? PL.ry : s.floor; focus.k = KC.clamp((v - 9) / 11, 0, 1); focus.boost = PL.left.boost > 0; focus.fly = PL.fly;
+			fxs.shield = PL.left.shield > 0 ? (PL.left.shield < 2 ? 2 : 1) : 0; fxs.fly = PL.fly;
+			fxs.aura = p && p.id !== 'shield' && p.id !== 'flight' ? Pk.COLORS[p.id] : 0; fxs.blink = !!p && p.left < 2;
+			fxs.lines = g.phase === 'run' ? KC.clamp((v - 13.5) / 7, 0, 1) * 0.45 + (focus.boost ? 0.5 : 0) : 0;
+			if (g.t - g.audT > 0.5 && KC.Audio && KC.Audio.setIntensity) { g.audT = g.t; KC.Audio.setIntensity(focus.k); }
+		} else { idle(dt); fxs.shield = 0; fxs.aura = 0; fxs.fly = false; fxs.lines = 0; }
+		for (id in g.kids) if (g.kids[id].root.visible || id === g.kidId) g.kids[id].update(dt * (running ? ts : 1));
+		if (g.cat.root.visible) g.cat.update(dt);
+		fxs.x = focus.x; fxs.y = focus.y; fxs.z = focus.z;
+		g.lights.follow(focus.z);
+		C.update(dt, g.t, focus);
+		W.update(dt, g.t, focus.z, g.camera);
+		O.update(focus.z);
+		Pk.render(g.t, g.run, focus.z);
+		FX.update(dt, g.t, g.camera, g.renderer.domElement.height, fxs);
+		// low tier: a soft blob under the runner instead of a shadow map
+		g.blob.visible = g.quality === 'low' && !!k && k.root.visible;
+		if (g.blob.visible) { g.blob.position.set(k.root.position.x, (running ? focus.floor : k.root.position.y) + 0.03, k.root.position.z); g.blob.scale.setScalar(KC.clamp(1 - (k.root.position.y - g.blob.position.y) * 0.12, 0.4, 1)); }
+		render();
+	}
+	// one frame: the water's mirror image, then the scene (through the post chain on high and medium)
+	function render() {
+		var t = TIER[g.quality], r = g.renderer;
+		r.info.reset(); g.frame = (g.frame || 0) + 1;
+		if (t.refl && g.refl.rt && (t.refl === 1 || (g.frame & 1))) { W.mirror(true); g.refl.render(g.scene, g.camera); W.mirror(false); }
+		if (t.post && g.post.scene) {
+			// god-rays only when the camera looks toward the sun: its place on screen, and how squarely we face it
+			var face = g.camera.getWorldDirection(camV).dot(L.SUN);
+			if (face > 0.05) { sunV.copy(g.camera.position).addScaledVector(L.SUN, 400).project(g.camera); sunUv.set(sunV.x * 0.5 + 0.5, sunV.y * 0.5 + 0.5); }
+			g.post.render(g.scene, g.camera, sunUv, KC.clamp((face - 0.05) / 0.4, 0, 1));
+		} else { r.setRenderTarget(null); r.render(g.scene, g.camera); }
+	}
+	function frame(now) {
+		var dt = (now - g.last) / 1000;
+		g.raf = requestAnimationFrame(frame);
+		g.last = now;
+		if (g.lost || dt <= 0) return;
+		if (G.paused) { if (g.dirty) { g.dirty = false; C.update(0, g.t, focus); render(); } return; }
+		if (dt < 0.1) perf(dt); else dt = 0.1;
+		g.dirty = false;
+		update(dt);
+	}
+	// numbers for tools/engine-test.html
+	G.info = function () {
+		var i = g.renderer.info, m = performance.memory;
+		return {calls: i.render.calls, tris: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs ? i.programs.length : 0,
+			passes: (TIER[g.quality].post && g.post ? g.post.passes + 1 : 1) + (TIER[g.quality].shadow ? 1 : 0) + (TIER[g.quality].refl ? 1 : 0), quality: g.quality, dpr: g.dpr, frameMs: g.ft, heapMB: m ? m.usedJSHeapSize / 1048576 : 0, phase: g.phase, seed: g.seed, chunks: g.run ? g.run.chunks.length : 0};
+	};
+	G.dispose = function () {
+		var id, k;
+		if (!g.ready) return;
+		cancelAnimationFrame(g.raf); In.detach();
+		g.listeners.forEach(function (l) { l[0].removeEventListener(l[1], l[2], l[3]); }); g.listeners.length = 0;
+		if (g.ro) g.ro.disconnect();
+		if (g.cat) { if (g.cat.root.parent) g.cat.root.parent.remove(g.cat.root); g.cat.dispose(); }
+		for (id in g.kids) { g.scene.remove(g.kids[id].root); g.kids[id].dispose(); }
+		W.dispose(); O.dispose(); Pk.dispose(); FX.dispose();
+		if (g.mats) L.disposeMaterials(g.mats);
+		if (g.post) g.post.dispose();
+		if (g.refl) g.refl.dispose();
+		g.post = g.refl = null;
+		if (g.blob) g.blob.geometry.dispose();
+		if (g.env) g.env.dispose();
+		if (g.lights) g.lights.sun.shadow.dispose();
+		if (g.renderer) { g.renderer.dispose(); if (g.renderer.domElement.parentNode) g.renderer.domElement.parentNode.removeChild(g.renderer.domElement); }
+		g.built = false; g.ready = null; g.kids = {}; g.cat = null; g.run = null; g.phase = 'boot'; g.env = null;
+	};
+})();

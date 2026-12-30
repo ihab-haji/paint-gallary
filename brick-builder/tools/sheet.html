@@ -1,0 +1,19 @@
+<!DOCTYPE html><html><!-- every model, photographed from two sides, with the rule checker's verdict: open in a browser to check new models by eye -->
+<meta charset="utf-8"><body style="margin:0;background:#eef3f8;font:600 15px system-ui;display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:10px;padding:10px">
+<script src="../../assets/vendor/three.min.js"></script><script src="../../assets/three-kit/kit.js"></script>
+<script>window.BB_WORDS={SAY:{ar:{},en:{}},UI:{}};</script>
+<script src="../js/sound.js"></script><script src="../js/bricks.js"></script><script src="../js/models.js"></script><script src="../js/scene.js"></script>
+<script>
+const T = THREE, photo = new BB.Photo(400), only = new URLSearchParams(location.search).get('only');
+BB.MODELS.filter((m) => !only || only.split(',').includes(m.id)).forEach((m) => {
+	const errs = BB.checkModel(m), box = document.createElement('div');
+	box.style.cssText = 'background:#fff;border-radius:12px;padding:8px;border:3px solid ' + (errs.length ? '#d4161c' : '#fff');
+	box.innerHTML = '<b>' + m.id + '</b> · ' + m.parts.length + ' parts · ' + (m.alive || '') + (errs.length ? '<pre style="color:#d4161c;white-space:pre-wrap">' + errs.join('\n') + '</pre>' : ' · ok') + '<br>';
+	[0.9, 0.9 + Math.PI].forEach((a, i) => {
+		const img = new Image(); img.width = 200;
+		img.src = photo.shoot(m.id + i, () => BB.buildModel(m), {dir: new T.Vector3(Math.sin(m.yaw + a) * 1.3, 1, Math.cos(m.yaw + a) * 1.3), margin: 0.82});
+		box.appendChild(img);
+	});
+	document.body.appendChild(box);
+});
+</script></body></html>

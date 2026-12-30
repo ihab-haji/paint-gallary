@@ -26,6 +26,7 @@
 	const MAGIC_SIZES = [22, 34, 50, 72]; // the 4 size buttons, used by the magic brush
 	const BOARD_FILE = 'magic-board';
 	const SECTIONS = [
+		{id: 'chase', cover: 'assets/chase.webp', icon: '🐱'},
 		{id: 'blockmath', cover: 'assets/blockmath.svg', icon: '⛏️'},
 		{id: 'cupball', cover: 'assets/cupball.svg', icon: '🎩'},
 		{id: 'memory', cover: 'assets/memory.svg', icon: '🐾'},
@@ -73,6 +74,8 @@
 			sec_memory_sub: 'Find the matching pairs and win prizes',
 			sec_monkey: 'Monkey Mischief',
 			sec_monkey_sub: 'Grab bananas, steal and slip your friends: up to 4 players',
+			sec_chase: 'Kitty Chase',
+			sec_chase_sub: 'Run with Laith and Faris to catch the kitty in 3D',
 			sec_brawl: 'Hero Brawl',
 			sec_brawl_sub: 'Pick a brother and beat the green giant in 3D',
 			sec_freeze: 'Freeze Dash',
@@ -140,6 +143,8 @@
 			sec_memory_sub: 'جِد الصور المتشابهة واربح الجوائز',
 			sec_monkey: 'قرود مشاغبة',
 			sec_monkey_sub: 'اجمع الموز واخطفه وازلِق أصحابك: حتى ٤ لاعبين',
+			sec_chase: 'مطاردة القطة',
+			sec_chase_sub: 'اركض مع ليث وفارس لتمسك القطة',
 			sec_brawl: 'نزال الأبطال',
 			sec_brawl_sub: 'اختر بطلك واهزم العملاق الأخضر',
 			sec_freeze: 'قف وانطلق',
@@ -453,7 +458,7 @@
 			play.style.animationDelay = `${1200 + i * 600}ms`;
 			cover.appendChild(play);
 
-			if (section.id === 'blockmath' || section.id === 'cupball' || section.id === 'monkey' || section.id === 'water' || section.id === 'balloon' || section.id === 'freeze' || section.id === 'brawl' || section.id === 'bricks') {
+			if (section.id === 'blockmath' || section.id === 'cupball' || section.id === 'monkey' || section.id === 'water' || section.id === 'balloon' || section.id === 'freeze' || section.id === 'brawl' || section.id === 'bricks' || section.id === 'chase') {
 				const badge = document.createElement('span');
 				badge.className = 'section-count letters-new';
 				badge.textContent = `✨ ${t('newBadge')}`;
@@ -487,7 +492,7 @@
 				cover.appendChild(badge);
 			}
 
-			const count = ['board', 'blockmath', 'cupball', 'memory', 'monkey', 'water', 'balloon', 'freeze', 'bricks', 'brawl', 'puzzle'].includes(section.id) ? 0 : itemsOf({section: section.id}).length;
+			const count = ['board', 'blockmath', 'cupball', 'memory', 'monkey', 'water', 'balloon', 'freeze', 'bricks', 'brawl', 'chase', 'puzzle'].includes(section.id) ? 0 : itemsOf({section: section.id}).length;
 			if (count > 0) {
 				const bubble = document.createElement('span');
 				bubble.className = 'section-count';
@@ -541,6 +546,13 @@
 			// the balloon passing party game (Phaser) is its own page
 			beep({freq: 560, type: 'triangle'});
 			location.href = 'balloon-panic/index.html';
+
+			return;
+		}
+		if (id === 'chase') {
+			// the 3D endless runner starring the two brothers is its own page
+			beep({freq: 560, type: 'triangle'});
+			location.href = 'kitty-chase/index.html';
 
 			return;
 		}
