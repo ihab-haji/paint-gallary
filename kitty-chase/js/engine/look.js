@@ -15,8 +15,8 @@
 	};
 	L.uTime = {value: 0};
 	L.SUN = new THREE.Vector3(-0.45, 0.85, 0.35).normalize();
-	L.FOG = 0xbfe0f6;
-	L.EXPOSURE = 0.98;
+	L.FOG = 0xb2daf6;
+	L.EXPOSURE = 0.93;
 	L.WATER_Y = -1.3;
 
 	/* ---------- Builder ---------- */
@@ -496,6 +496,9 @@
 		// low tier: no post pass, so the grade rides on three's tone-mapping hook
 		sub('tonemapping_pars_fragment', 'vec3 CustomToneMapping( vec3 color ) { return color; }', GRADE + '\nvec3 CustomToneMapping( vec3 color ) { return kcGrade( ACESFilmicToneMapping( color ) ); }');
 		// height fog: the haze lies low over the street and the water and thins out above the roofs
+		// one sample of a sun glint on a smooth edge can be hundreds of times brighter than white; in an HDR target it would survive the
+		// multisample resolve as a hard white dot with a halo. Nothing a surface sends out needs more than three times white.
+		sub('opaque_fragment', 'gl_FragColor = vec4( outgoingLight, diffuseColor.a );', 'gl_FragColor = vec4( min( outgoingLight, vec3( 3.0 ) ), diffuseColor.a );');
 		sub('fog_pars_vertex', 'varying float vFogDepth;', 'varying float vFogDepth;\n\tvarying float vKcFogH;');
 		sub('fog_vertex', 'vFogDepth = - mvPosition.z;', 'vFogDepth = - mvPosition.z;\n\tvKcFogH = dot( viewMatrix[ 1 ].xyz, mvPosition.xyz - viewMatrix[ 3 ].xyz );');
 		sub('fog_pars_fragment', 'varying float vFogDepth;', 'varying float vFogDepth;\n\tvarying float vKcFogH;');
@@ -583,8 +586,8 @@
 		M.lo.scenery = patched(new THREE.MeshStandardMaterial({map: M.atlas, vertexColors: true, roughness: 1, metalness: 0, roughnessMap: pm.rough}), 'sceneLo', [sway, glow]);
 		['cobble', 'plank', 'flag'].forEach(function (k) {
 			var t = M.groundTex[k] = L.makeGround(k, q === 'high' ? 2048 : 1024), g = M.groundMaps[k] = L.pbrMaps(t, lo ? 512 : 1024, {bump: k === 'plank' ? 2.0 : 3.2, rough: k === 'plank' ? 0.82 : 0.92, glaze: 0.75});
-			M.hi.ground[k] = patched(new THREE.MeshStandardMaterial({map: t, roughness: 1, metalness: 0, roughnessMap: g.rough, normalMap: g.normal}), 'wet', [wet]);
-			M.lo.ground[k] = new THREE.MeshStandardMaterial({map: t, roughness: 1, metalness: 0, roughnessMap: g.rough});
+			M.hi.ground[k] = patched(new THREE.MeshStandardMaterial({map: t, color: 0xd6c6ad, roughness: 1, metalness: 0, roughnessMap: g.rough, normalMap: g.normal}), 'wet', [wet]);
+			M.lo.ground[k] = new THREE.MeshStandardMaterial({map: t, color: 0xd6c6ad, roughness: 1, metalness: 0, roughnessMap: g.rough});
 		});
 		// the hills and the lighthouse across the bay: their own, much longer haze, so they stay readable
 		M.far = new THREE.MeshStandardMaterial({map: M.atlas, vertexColors: true, roughness: 1, metalness: 0, fog: false});
@@ -632,9 +635,9 @@
 
 	/* ---------- time of day: k = 0 bright morning, 1 golden afternoon, 2 sunset glow. A long run drifts through them. ---------- */
 	var TOD = [
-		{dir: [-0.45, 0.85, 0.35], sun: 0xfff1d6, si: 2.25, hs: 0xcfe8ff, hg: 0xf6dfb8, hi: 1.2, top: 0x3f9fe8, mid: 0x8fcff5, hor: L.FOG},
-		{dir: [-0.74, 0.6, -0.26], sun: 0xffe2ae, si: 2.3, hs: 0xd4e6ff, hg: 0xf8dcae, hi: 1.15, top: 0x3a8fe0, mid: 0x9fd0f2, hor: 0xf0e2c6},
-		{dir: [-0.64, 0.34, -0.6], sun: 0xffb877, si: 2.1, hs: 0xe9d6f2, hg: 0xf4c79a, hi: 1.1, top: 0x4f7fd0, mid: 0xf4b890, hor: 0xffd4a2}
+		{dir: [-0.45, 0.85, 0.35], sun: 0xfff1d6, si: 2.25, hs: 0xcfe8ff, hg: 0xf6dfb8, hi: 1.2, top: 0x1f7fe4, mid: 0x74c2f7, hor: L.FOG},
+		{dir: [-0.72, 0.6, -0.3], sun: 0xffe2ae, si: 2.3, hs: 0xd4e6ff, hg: 0xf8dcae, hi: 1.15, top: 0x2a84e0, mid: 0x8fc8f2, hor: 0xf0dfc0},
+		{dir: [-0.42, 0.29, -0.86], sun: 0xffb877, si: 2.1, hs: 0xe9d6f2, hg: 0xf4c79a, hi: 1.1, top: 0x4f7fd0, mid: 0xf4b890, hor: 0xffd4a2}
 	], todC = new THREE.Color(), todD = new THREE.Color(), todV = new THREE.Vector3();
 	function todCol(out, key, i, f) { return out.set(TOD[i][key]).lerp(todD.set(TOD[i + 1][key]), f); }
 	// o: {scene, lights, mats, sky, sea, post}
@@ -643,7 +646,7 @@
 		L.SUN.set(a.dir[0], a.dir[1], a.dir[2]).lerp(todV.set(b.dir[0], b.dir[1], b.dir[2]), f).normalize();
 		todCol(o.lights.sun.color, 'sun', i, f); o.lights.sun.intensity = a.si + (b.si - a.si) * f;
 		todCol(o.lights.hemi.color, 'hs', i, f); todCol(o.lights.hemi.groundColor, 'hg', i, f); o.lights.hemi.intensity = a.hi + (b.hi - a.hi) * f;
-		u = o.sky.material.uniforms; todCol(u.uTop.value, 'top', i, f); todCol(u.uMid.value, 'mid', i, f); todCol(u.uHor.value, 'hor', i, f);
+		u = o.sky.material.uniforms; u.uA.value = o.post ? 0 : 1; todCol(u.uTop.value, 'top', i, f); todCol(u.uMid.value, 'mid', i, f); todCol(u.uHor.value, 'hor', i, f);
 		todCol(todC, 'hor', i, f); L.setFog(o.mats, o.scene, o.post, todC);
 		u = o.sea.material.uniforms; u.uFog.value.copy(todC); todCol(u.uSky.value, 'mid', i, f);
 	};
@@ -652,9 +655,9 @@
 	L.makeSky = function () {
 		var m = new THREE.ShaderMaterial({
 			side: THREE.BackSide, depthWrite: false, fog: false,
-			uniforms: {uTop: {value: new THREE.Color(0x3f9fe8)}, uMid: {value: new THREE.Color(0x8fcff5)}, uHor: {value: new THREE.Color(L.FOG)}, uSun: {value: new THREE.Color(0xfff2cf)}, uSunDir: {value: L.SUN}},
+			uniforms: {uTop: {value: new THREE.Color(0x3f9fe8)}, uMid: {value: new THREE.Color(0x8fcff5)}, uHor: {value: new THREE.Color(L.FOG)}, uSun: {value: new THREE.Color(0xfff2cf)}, uSunDir: {value: L.SUN}, uA: {value: 1}},
 			vertexShader: 'varying vec3 vDir;\nvoid main() {\n\tvDir = position;\n\tgl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);\n\tgl_Position.z = gl_Position.w;\n}',
-			fragmentShader: 'uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uHor; uniform vec3 uSun; uniform vec3 uSunDir;\nvarying vec3 vDir;\nvoid main() {\n\tvec3 d = normalize(vDir);\n\tfloat h = max(d.y, 0.0);\n\tvec3 c = mix(uHor, uMid, smoothstep(0.0, 0.11, h));\n\tc = mix(c, uTop, smoothstep(0.05, 0.5, h));\n\tfloat s = max(dot(d, uSunDir), 0.0);\n\tc += uSun * (pow(s, 6.0) * 0.16 + pow(s, 600.0) * 1.6);\n\tgl_FragColor = vec4(c, 0.0);   // alpha 0 marks open sky for the god-ray pass\n\t#include <tonemapping_fragment>\n\t#include <colorspace_fragment>\n}'
+			fragmentShader: 'uniform float uA; uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uHor; uniform vec3 uSun; uniform vec3 uSunDir;\nvarying vec3 vDir;\nvoid main() {\n\tvec3 d = normalize(vDir);\n\tfloat h = max(d.y, 0.0);\n\tvec3 c = mix(uHor, uMid, smoothstep(0.0, 0.11, h));\n\tc = mix(c, uTop, smoothstep(0.05, 0.5, h));\n\tfloat s = max(dot(d, uSunDir), 0.0);\n\tc += uSun * (pow(s, 6.0) * 0.16 + pow(s, 600.0) * 1.6);\n\tgl_FragColor = vec4(c, uA);   // with post on, alpha 0 marks open sky for the god-ray pass\n\t#include <tonemapping_fragment>\n\t#include <colorspace_fragment>\n}'
 		});
 		var sky = new THREE.Mesh(new THREE.SphereGeometry(700, 24, 12), m);
 		sky.frustumCulled = false; sky.renderOrder = 5; sky.matrixAutoUpdate = true;
@@ -756,7 +759,7 @@
 		var VS = 'varying vec2 vUv;\nvoid main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 		function mat(fs, u, def) { return new THREE.ShaderMaterial({vertexShader: VS, fragmentShader: fs, uniforms: u, defines: def || {}, depthTest: false, depthWrite: false, toneMapped: false, fog: false}); }
 		function tex() { return {value: null}; }
-		var pre = mat('uniform sampler2D t; uniform vec2 uTexel; uniform float uThr; varying vec2 vUv;\nvoid main() {\n\tvec4 a = texture2D(t, vUv + uTexel * vec2(-0.5, -0.5)), b = texture2D(t, vUv + uTexel * vec2(0.5, -0.5)), c = texture2D(t, vUv + uTexel * vec2(-0.5, 0.5)), d = texture2D(t, vUv + uTexel * vec2(0.5, 0.5));\n\tvec3 s = min((a.rgb + b.rgb + c.rgb + d.rgb) * 0.25, vec3(12.0));\n\tfloat br = max(s.r, max(s.g, s.b)), k = 0.15, soft = clamp(br - uThr + k, 0.0, 2.0 * k);\n\tsoft = soft * soft / (4.0 * k);\n\tgl_FragColor = vec4(s * max(soft, br - uThr) / max(br, 1e-4), 1.0 - (a.a + b.a + c.a + d.a) * 0.25);\n}', {t: tex(), uTexel: {value: new THREE.Vector2()}, uThr: {value: hdr ? 1.5 : 0.93}});
+		var pre = mat('uniform sampler2D t; uniform vec2 uTexel; uniform float uThr; varying vec2 vUv;\nvoid main() {\n\tvec4 a = texture2D(t, vUv + uTexel * vec2(-0.5, -0.5)), b = texture2D(t, vUv + uTexel * vec2(0.5, -0.5)), c = texture2D(t, vUv + uTexel * vec2(-0.5, 0.5)), d = texture2D(t, vUv + uTexel * vec2(0.5, 0.5));\n\tfloat wa = 1.0 / (1.0 + max(a.r, max(a.g, a.b))), wb = 1.0 / (1.0 + max(b.r, max(b.g, b.b))), wc = 1.0 / (1.0 + max(c.r, max(c.g, c.b))), wd = 1.0 / (1.0 + max(d.r, max(d.g, d.b)));\n\tvec3 s = (a.rgb * wa + b.rgb * wb + c.rgb * wc + d.rgb * wd) / (wa + wb + wc + wd);   // weighted, so one hot pixel cannot light up the whole blur\n\tfloat br = max(s.r, max(s.g, s.b)), k = 0.15, soft = clamp(br - uThr + k, 0.0, 2.0 * k);\n\tsoft = soft * soft / (4.0 * k);\n\tgl_FragColor = vec4(s * max(soft, br - uThr) / max(br, 1e-4), 1.0 - (a.a + b.a + c.a + d.a) * 0.25);\n}', {t: tex(), uTexel: {value: new THREE.Vector2()}, uThr: {value: hdr ? 1.5 : 0.93}});
 		var down = mat('uniform sampler2D t; uniform vec2 uTexel; varying vec2 vUv;\nvoid main() { gl_FragColor = (texture2D(t, vUv + uTexel * vec2(-1.0, -1.0)) + texture2D(t, vUv + uTexel * vec2(1.0, -1.0)) + texture2D(t, vUv + uTexel * vec2(-1.0, 1.0)) + texture2D(t, vUv + uTexel * vec2(1.0, 1.0))) * 0.25; }', {t: tex(), uTexel: {value: new THREE.Vector2()}});
 		var up = mat('uniform sampler2D tLow; uniform sampler2D tHigh; uniform vec2 uTexel; varying vec2 vUv;\nvoid main() {\n\tvec3 b = (texture2D(tLow, vUv + uTexel * vec2(-0.5, -0.5)).rgb + texture2D(tLow, vUv + uTexel * vec2(0.5, -0.5)).rgb + texture2D(tLow, vUv + uTexel * vec2(-0.5, 0.5)).rgb + texture2D(tLow, vUv + uTexel * vec2(0.5, 0.5)).rgb) * 0.25;\n\tgl_FragColor = vec4(texture2D(tHigh, vUv).rgb + b, 1.0);\n}', {tLow: tex(), tHigh: tex(), uTexel: {value: new THREE.Vector2()}});
 		// god-rays: from every pixel, walk toward the sun's place on screen and count how much open sky the walk crosses; they fade away from the sun

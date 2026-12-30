@@ -374,6 +374,8 @@ html[lang='ar'] .cap { font-size: 16px; padding-bottom: 4px; }
 .board.small { width: min(100%, 420px); padding-top: 26px; }
 
 /* the scrolling middle of a tall board */
+/* a board never grows past the screen; its scrolling middle (shelf, album) takes the squeeze */
+.panel-screen > .board { max-height: calc((100dvh - var(--st) - var(--sb) - 74px) / var(--z, 1)); }
 .board .scroll { overflow-y: auto; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: var(--cream-lo) transparent; }
 
 .ribbon {

@@ -2,3 +2,4 @@
 
 # real photos of the children: build references only, the repo is public
 kitty-chase/img/ref/*photo*
+__pycache__/

@@ -5,6 +5,12 @@
      scene.add(kid.root)            feet at y = 0, faces -Z, kid.height in metres
      kid.play('run', {fade: 0.15})  cross-fades; see STATES below for the list
      kid.setLean(-1..1)  kid.setSpeed(k)  kid.setGrounded(bool)  kid.update(dt)  kid.dispose()
+     kid.equip(['cap-blue', 'cape', 'kit-green', 'shoes-red', 'shades-red', 'pack-purple'])   wardrobe; [] = plain outfit.
+                                    Ids are 'type' or 'type-colour', see KC.Kids.wardrobe. Cape and kit put the backpack away.
+     await KC.Kids.ready            the face photographs (img/faces/<id>-tex.jpg) are in their textures
+
+   The face is the boy's own photograph projected onto a head built to his proportions; bake it again from new
+   photos with tools/kids-preview.html?bake=1.
 
    Model space (inside root) faces +Z with +X = the kid's LEFT; a wrapper turns it to face -Z.
    A pose is 15 joint quaternions + a few dozen scalars (hips offset, face, hands); states are functions that
@@ -1244,8 +1250,9 @@
 		map.colorSpace = T.SRGBColorSpace;
 		map.anisotropy = 4;
 		map.userData.loaded = new Promise((done) => {
-			// shortcut: a file:// page may not hand WebGL a local image, so the face stays plain skin there; serve over http
-			if (location.protocol === 'file:') return done();
+			// img/faces/faces.js carries the faces as data URLs: a file:// page may not hand WebGL a local image file
+			const data = KC.FACE_DATA && KC.FACE_DATA[id];
+			if (!data && location.protocol === 'file:') return done();
 			const img = new Image();
 			img.onload = () => {
 				g.drawImage(img, 0, 0, 512, 512);
@@ -1253,7 +1260,7 @@
 				done();
 			};
 			img.onerror = done;
-			img.src = FACE_DIR + id + '-tex.jpg';
+			img.src = data || FACE_DIR + id + '-tex.jpg';
 		});
 
 		return (faceMaps[id] = map);

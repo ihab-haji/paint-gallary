@@ -5,20 +5,36 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="067671e0-95a2-4cd2-abec-8e99f0e7cee6" name="Changes" comment="Add Find the Ball game with voice instructions and assets">
+      <change afterPath="$PROJECT_DIR$/kitty-chase/img/faces/faces.js" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/kitty-chase/img/faces/faris-tex.jpg" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/kitty-chase/img/faces/faris.jpg" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/kitty-chase/img/faces/laith-tex.jpg" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/kitty-chase/img/faces/laith.jpg" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/kitty-chase/tools/blender/build_kid.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/kitty-chase/tools/blender/common.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/kitty-chase/tools/blender/face.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/kitty-chase/tools/blender/fit/laith.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/kitty-chase/tools/blender/landmarks.swift" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/kitty-chase/tools/three-addons/build.mjs" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/kitty-chase/tools/three-addons/entry.js" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/kitty-chase/tools/three-addons/three-global.js" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/kitty-chase/vendor/three-addons.js" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/.impeccable/config.json" beforeDir="false" afterPath="$PROJECT_DIR$/.impeccable/config.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.impeccable/surfaces/kitty-chase-index-html.md" beforeDir="false" afterPath="$PROJECT_DIR$/.impeccable/surfaces/kitty-chase-index-html.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/PRODUCT.md" beforeDir="false" afterPath="$PROJECT_DIR$/PRODUCT.md" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/app.js" beforeDir="false" afterPath="$PROJECT_DIR$/app.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/assets/three-kit/kit.js" beforeDir="false" afterPath="$PROJECT_DIR$/assets/three-kit/kit.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/brick-builder/bb.css" beforeDir="false" afterPath="$PROJECT_DIR$/brick-builder/bb.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/brick-builder/index.html" beforeDir="false" afterPath="$PROJECT_DIR$/brick-builder/index.html" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/brick-builder/js/bricks.js" beforeDir="false" afterPath="$PROJECT_DIR$/brick-builder/js/bricks.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/brick-builder/js/main.js" beforeDir="false" afterPath="$PROJECT_DIR$/brick-builder/js/main.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/brick-builder/js/models.js" beforeDir="false" afterPath="$PROJECT_DIR$/brick-builder/js/models.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/brick-builder/js/play.js" beforeDir="false" afterPath="$PROJECT_DIR$/brick-builder/js/play.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/brick-builder/js/scene.js" beforeDir="false" afterPath="$PROJECT_DIR$/brick-builder/js/scene.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/brick-builder/js/sound.js" beforeDir="false" afterPath="$PROJECT_DIR$/brick-builder/js/sound.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/brick-builder/words.js" beforeDir="false" afterPath="$PROJECT_DIR$/brick-builder/words.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/sw.js" beforeDir="false" afterPath="$PROJECT_DIR$/sw.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/kitty-chase/index.html" beforeDir="false" afterPath="$PROJECT_DIR$/kitty-chase/index.html" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/kitty-chase/js/cat.js" beforeDir="false" afterPath="$PROJECT_DIR$/kitty-chase/js/cat.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/kitty-chase/js/engine/camera.js" beforeDir="false" afterPath="$PROJECT_DIR$/kitty-chase/js/engine/camera.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/kitty-chase/js/engine/game.js" beforeDir="false" afterPath="$PROJECT_DIR$/kitty-chase/js/engine/game.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/kitty-chase/js/engine/look.js" beforeDir="false" afterPath="$PROJECT_DIR$/kitty-chase/js/engine/look.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/kitty-chase/js/engine/track.js" beforeDir="false" afterPath="$PROJECT_DIR$/kitty-chase/js/engine/track.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/kitty-chase/js/engine/world.js" beforeDir="false" afterPath="$PROJECT_DIR$/kitty-chase/js/engine/world.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/kitty-chase/js/kids.js" beforeDir="false" afterPath="$PROJECT_DIR$/kitty-chase/js/kids.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/kitty-chase/js/ui/ui.js" beforeDir="false" afterPath="$PROJECT_DIR$/kitty-chase/js/ui/ui.js" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/kitty-chase/kc.css" beforeDir="false" afterPath="$PROJECT_DIR$/kitty-chase/kc.css" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/kitty-chase/tools/engine-test.html" beforeDir="false" afterPath="$PROJECT_DIR$/kitty-chase/tools/engine-test.html" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/kitty-chase/tools/kids-preview.html" beforeDir="false" afterPath="$PROJECT_DIR$/kitty-chase/tools/kids-preview.html" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -89,7 +105,7 @@
       <workItem from="1794598316938" duration="5470000" />
       <workItem from="1794722911401" duration="3644000" />
       <workItem from="1797075435979" duration="725000" />
-      <workItem from="1798635352967" duration="6427000" />
+      <workItem from="1798635352967" duration="8542000" />
     </task>
     <task id="LOCAL-00001" summary="Add Find the Ball game with voice instructions and assets">
       <option name="closed" value="true" />

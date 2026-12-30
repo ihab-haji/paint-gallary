@@ -433,6 +433,49 @@
 	}
 	function threshold(b) { slab(b, -6.4, 6.4, -0.04, -0.4, 0xd3c2a4, 0.008); }   // a flush band of stone where two segments meet: nothing a kid could take for a step
 
+	function crane(b, x, z) {
+		b.box(1.4, 0.5, 1.4, x, 0, z, 0x4a5560, {r: 0.08}); b.box(0.46, 6.3, 0.46, x, 0.5, z, 0x1aa39a, {r: 0.06});
+		b.box(1.3, 1.15, 1.3, x, 6.75, z, 0xfffaf0, {r: 0.14}); b.box(0.06, 0.5, 0.9, x - 0.66, 7.05, z, 0x2c5f7c, {r: 0}); b.box(1.36, 0.14, 1.36, x, 7.9, z, 0xff5a4d, {r: 0.05});
+		b.box(8.2, 0.3, 0.3, x - 2.9, 8.2, z, 0x1aa39a, {r: 0.05, rz: -0.09}); b.box(1.2, 0.7, 0.9, x + 1.4, 7.7, z, 0x4a5560, {r: 0.1});
+		b.box(0.04, 3.1, 0.04, x - 6.3, 5.4, z, 0x2a3038, {r: 0}); b.box(0.3, 0.3, 0.3, x - 6.3, 5.1, z, 0xff5a4d, {r: 0.07}); crate(b, null, x - 6.3, 4.55, z, 1.1, null);
+	}
+	function lighthouse(b, x, y, z, s) {
+		var i;
+		b.push(x, y, z, 0, s, s, s);
+		b.lathe([[2.7, 0], [2.7, 0.5], [2.15, 0.8]], 12, 0, 0, 0, 0xe8dcc4);
+		for (i = 0; i < 5; i++) b.cyl(1.86 - i * 0.14, 2.0 - i * 0.14, 2.2, 0, 0.8 + i * 2.2, 0, i % 2 ? 0xfffaf0 : 0xe5483f, {seg: 12, cap: 0});
+		b.cyl(1.75, 1.75, 0.24, 0, 11.8, 0, 0x3a4450, {seg: 12, cap: 2}); b.lathe([[1.72, 0], [1.72, 0.5]], 12, 0, 12.0, 0, 0xfffaf0);
+		b.color(0xfff3b0, 6).cyl(0.95, 0.95, 1.3, 0, 12.04, 0, null, {seg: 10, cap: 0});
+		b.cyl(0, 1.25, 0.95, 0, 13.34, 0, 0xe5483f, {seg: 12, cap: 0}); b.sphere(0.2, 0, 14.3, 0, 0xfffaf0, {seg: 6, rings: 4});
+		b.box(0.7, 1.3, 0.1, 0, 0.8, 1.98, 0x1f8f8a, {r: 0.04});
+		b.pop();
+	}
+	// Lighthouse Point: the promenade rounds a windy headland. Rocks in the surf, a grassy cliff, pennants snapping in the wind, and (v 0) the lighthouse up close.
+	function segPoint(bC, bS, rng, v) {
+		var m = {ground: 'flag', boats: [], roofs: [], sky: null}, z, i, x, r, a, c;
+		quayWall(bS, 0, -SEG); threshold(bS);
+		bS.color(0x9ccf78); a = bS.vert(6.4, -0.02, 0, -0.27, 1, 0); c = bS.vert(6.4, -0.02, -SEG, -0.27, 1, 0);
+		bS.color(0x7fb862); bS.quadA(a, bS.vert(52, 12.6, 0, -0.27, 1, 0), bS.vert(52, 12.6, -SEG, -0.27, 1, 0), c);
+		bS.box(0.34, 0.36, SEG, 6.25, 0, -SEG / 2, 0xe8dcc4, {r: 0.07});
+		for (i = 0; i < 9; i++) { x = 8 + rng() * 26; z = -2 - rng() * 44; r = 0.6 + rng() * 1.3; bS.sphere(r, x, (x - 6.4) * 0.276 - r * 0.35, z, i % 2 ? 0xa9a79c : 0x8f958f, {seg: 6, rings: 4, sy: 0.7}); }
+		for (i = 0; i < 26; i++) { x = 7 + rng() * 22; z = -1 - rng() * 46; bC.aux1(0.3); if (i % 3) bC.cyl(0, 0.13, 0.7 + rng() * 0.4, x, (x - 6.4) * 0.276, z, 0x5fa64e, {seg: 4, cap: 0}); else bC.sphere(0.13, x, (x - 6.4) * 0.276 + 0.25, z, pick(rng, FLOWERS), {seg: 5, rings: 3}); bC.aux1(0); }
+		// rocks in the surf
+		for (i = 0; i < 8; i++) { x = -8 - rng() * 12; r = 1 + rng() * 1.8; bS.sphere(r, x, L.WATER_Y - r * 0.35, -3 - rng() * 42, i % 2 ? 0x8c8f8a : 0x9d9a8c, {seg: 7, rings: 4, sy: 0.75}); }
+		for (z = -3; z > -SEG; z -= 6) bollard(bC, -5.85, z);
+		for (z = -5; z > -SEG; z -= 12) lamp(bC, rng, 5.2, z, -1);
+		// pennants on masts, snapping in the wind
+		for (i = 0, z = -9; z > -SEG + 3; z -= 13, i++) { mast(bC, -5.3, z, 5.2); bC.color(FLAGS[i % FLAGS.length]); bC.aux1(0.9); bC.tri2(bC.vert(-5.3, 5.1, z, 0, 0, 1), bC.vert(-5.3, 4.5, z, 0, 0, 1), bC.vert(-3.9, 4.8, z, 0, 0, 1)); bC.aux1(0); }
+		bench(bC, 5.6, -16 - rng() * 6, -Math.PI / 2); bench(bC, 5.6, -34 - rng() * 6, -Math.PI / 2);
+		if (v === 0) {
+			bS.sphere(9, -19, L.WATER_Y - 3.2, -24, 0x9d9a8c, {seg: 9, rings: 5, sy: 0.55}); lighthouse(bS, -19, L.WATER_Y + 1.2, -24, 1.15);
+			bS.box(2.6, 0.3, 9, -11, -0.32, -24, PAL.wood, {r: 0.05, ry: Math.PI / 2});   // the plank walk out to the light
+		} else {
+			// a little white chapel up on the grass
+			bS.push(20, 3.6, -24 - (v - 1) * 9, -Math.PI / 2); bS.box(4.4, 3.4, 5.6, 0, 0, 0, 0xfffaf0, {r: 0.12}); bS.push(0, 3.4, 0); roofGable(bS, 4.8, 6, 1.9, 0xfffaf0); bS.pop(); bS.box(1.2, 2.6, 1.2, 0, 3.4, 2.0, 0xfffaf0, {r: 0.1}); bS.cyl(0, 0.95, 1.2, 0, 6.0, 2.0, PAL.terracotta, {seg: 4}); bS.box(0.9, 1.7, 0.1, 0, 0, 2.82, 0x1f8f8a, {r: 0.04}); bS.pop();
+			m.boats.push({type: 1, x: -26 - rng() * 14, z: -8 - rng() * 30, ry: rng() * TAU, tint: (rng() * 6) | 0, ph: rng() * 6});
+		}
+		return m;
+	}
 	function segQuay(bC, bS, rng) {
 		var m = {ground: 'cobble', boats: [], roofs: null, sky: null}, z, i;
 		slab(bS, 6.4, 60, 0, -SEG, 0xe6d8c0);
@@ -442,6 +485,10 @@
 		furniture(bC, rng, 0, -SEG, -4.85);
 		for (i = 0, z = -7 - rng() * 4; z > -SEG + 5; z -= 9 + rng() * 6, i++) m.boats.push({type: rng() < 0.5 ? 0 : (rng() < 0.6 ? 2 : 1), x: -8.6 - rng() * 1.6, z: z, ry: Math.PI / 2 + (rng() - 0.5) * 0.3, tint: (rng() * 6) | 0, ph: rng() * 6});
 		if (rng() < 0.8) m.boats.push({type: 1, x: -19 - rng() * 8, z: -10 - rng() * 28, ry: rng() * TAU, tint: (rng() * 6) | 0, ph: rng() * 6});
+		// working harbour: a dock crane, heaps of net with floats, crates of fish on ice
+		crane(bC, -5.15, -14 - rng() * 22);
+		for (i = 0; i < 2; i++) { z = -5 - rng() * 40; bC.sphere(0.75, -5.2, -0.05, z, 0x2f8f8a, {seg: 8, rings: 4, sy: 0.34}); bC.sphere(0.12, -5.5, 0.22, z + 0.3, 0xff8a4c, {seg: 6, rings: 3}); bC.sphere(0.12, -4.9, 0.2, z - 0.35, 0xff8a4c, {seg: 6, rings: 3}); bC.sphere(0.11, -5.1, 0.26, z + 0.05, 0xfffaf0, {seg: 6, rings: 3});
+			crate(bC, rng, -5.25, 0, z - 1.5, 1, 0xbfe6f7); }
 		for (i = 0; i < 3; i++) { z = -6 - rng() * 38; if (rng() < 0.5) { barrel(bC, -5.3, 0, z); barrel(bC, -5.25, 0, z - 0.75); } else { crate(bC, rng, -5.3, 0, z, 1, pick(rng, FRUIT)); crate(bC, rng, -5.35, 0.5, z + 0.05, 0.9, null); crate(bC, rng, -5.2, 0, z - 0.95, 1, null); } }
 		return m;
 	}
@@ -563,7 +610,7 @@
 
 	/* ---------- the live world: places pooled segments around the camera, bobs the boats, flies the gulls ---------- */
 	var st = {scene: null, mats: null, q: 'high', variants: {}, placed: [], seq: [], boats: [], gulls: null, gullData: [], sky: null, sea: null, far: null, mid: null, clouds: null, stage: null, groundGeo: null, ahead: 6, dirty: true, built: false};
-	var BUILD = {quay: segQuay, market: segMarket, board: segBoard, gate: segGate, bridge: segBridge}, COUNT = {quay: 3, market: 3, board: 2, gate: 1, bridge: 1};
+	var BUILD = {quay: segQuay, market: segMarket, board: segBoard, gate: segGate, bridge: segBridge, point: segPoint}, COUNT = {quay: 3, market: 3, board: 2, gate: 2, bridge: 2, point: 3};
 	var TINTS = [0x2f7fb5, 0xd9534a, 0x3f8f5a, 0xfffaf0, 0xffc531, 0x1aa39a];
 	var m4 = new THREE.Matrix4(), v3 = new THREE.Vector3(), q4 = new THREE.Quaternion(), s3 = new THREE.Vector3(1, 1, 1), eu = new THREE.Euler(), col = new THREE.Color(), counts = [0, 0, 0];
 
@@ -607,11 +654,11 @@
 					var kd = kinds[n], m;
 					bC.reset(); bS.reset();
 					bC.lod = bS.lod = 0;
-					m = BUILD[kd[0]](bC, bS, KC.rand(1000 + n * 77));
+					m = BUILD[kd[0]](bC, bS, KC.rand(1000 + n * 77), kd[1]);
 					m.kind = kd[0]; m.geoC = bC.build('aSway'); m.geoS = bS.build('aSway'); m.pool = []; m.tris = bC.tris() + bS.tris();
 					// the same segment again without bevels, for when it is far down the street
 					bC.reset(); bS.reset(); bC.lod = bS.lod = 1;
-					BUILD[kd[0]](bC, bS, KC.rand(1000 + n * 77));
+					BUILD[kd[0]](bC, bS, KC.rand(1000 + n * 77), kd[1]);
 					m.farC = bC.build('aSway'); m.farS = bS.build('aSway'); m.trisFar = bC.tris() + bS.tris();
 					(st.variants[kd[0]] = st.variants[kd[0]] || []).push(m);
 					n++;
@@ -621,11 +668,15 @@
 			})();
 		});
 	};
+	// the town is laid out in zones, in the story order of Track.ZONES; each zone is seven segments. Letters: which kind of segment
+	// (q quay, m market street, g old town gate, b canal bridge, o beach boardwalk, p headland, L the headland with the lighthouse).
+	var ZPAT = {quay: 'qqqqqqq', oldtown: 'mgmmgmm', canal: 'bmbmbmb', beach: 'ooooooo', lighthouse: 'pppLppp', market: 'mmmmmmm'}, ZKIND = {q: 'quay', m: 'market', g: 'gate', b: 'bridge', o: 'board', p: 'point', L: 'point'};
 	function genSeq(seed) {
-		var rng = KC.rand(seed * 7 + 3), order = ['market', 'gate', 'market', 'quay', 'bridge', 'board', 'quay', 'market', 'board', 'quay'], seq = [{kind: 'quay', v: 0}, {kind: 'quay', v: 1}], o = 0, k, n, last = -1, v;
-		while (seq.length < 300) {
-			k = order[o++ % order.length]; n = (k === 'gate' || k === 'bridge') ? 1 : 2 + ((rng() * 2) | 0);
-			while (n--) { do { v = (rng() * COUNT[k]) | 0; } while (COUNT[k] > 1 && v === last); last = v; seq.push({kind: k, v: v}); }
+		var rng = KC.rand(seed * 7 + 3), Z = KC.Track.ZONES, seq = [], last = -1, i, c, k, v;
+		for (i = 0; i < 7 * Z.length * 3; i++) {
+			c = ZPAT[Z[((i / 7) | 0) % Z.length]].charAt(i % 7); k = ZKIND[c];
+			if (c === 'L') v = 0; else do { v = (rng() * COUNT[k]) | 0; } while ((COUNT[k] > 1 && v === last) || (c === 'p' && v === 0));
+			last = v; seq.push({kind: k, v: v});
 		}
 		return seq;
 	}
@@ -682,8 +733,15 @@
 		}
 		for (i = 0; i < 3; i++) { im = st.boats[i]; im.count = counts[i]; im.instanceMatrix.needsUpdate = true; if (st.dirty) im.geometry.attributes.iTint.needsUpdate = true; }
 		st.dirty = false;
+		if (st.flockT > 0) st.flockT -= dt;
 		for (i = 0; i < st.gullData.length; i++) {
 			g = st.gullData[i]; g.a += g.sp * dt; a = g.a;
+			if (st.flockT > 0) {   // the whole flock swoops down the street in a V, low overhead
+				k = 1 - st.flockT / 5; n = Math.abs(i - 3.5);
+				eu.set(Math.sin(t * 9 + i) * 0.25, Math.PI / 2, 0, 'YXZ');
+				m4.compose(v3.set((i - 3.5) * 1.15, 5.4 - Math.sin(k * Math.PI) * 1.7 + n * 0.22, focusZ + 14 - k * 95 + n * 1.3), q4.setFromEuler(eu), s3);
+				st.gulls.setMatrixAt(i, m4); continue;
+			}
 			eu.set(0.35 * (g.sp > 0 ? 1 : -1), Math.atan2(-Math.cos(a) * g.sp, -Math.sin(a) * g.sp), 0, 'YXZ');
 			m4.compose(v3.set(g.cx + Math.cos(a) * g.r, g.cy + Math.sin(a * 1.7) * 1.2, focusZ + g.cz + Math.sin(a) * g.r), q4.setFromEuler(eu), s3);
 			st.gulls.setMatrixAt(i, m4);
@@ -727,6 +785,8 @@
 	};
 	// fog [near, far]: the low tier draws fewer segments, so its fog closes in sooner
 	// the haze only softens the far end of the street (and hides where new blocks appear)
+	// surprise: the gulls come swooping down the street for five seconds
+	W.flock = function () { st.flockT = 5; };
 	W.fog = function (q) { return q === 'high' ? [150, 300] : q === 'medium' ? [125, 250] : [85, 150]; };
 	// time of day, 0 morning .. 2 sunset (see Look.applyTime)
 	W.setTime = function (k, lights, post) { L.applyTime(k, {scene: st.scene, lights: lights, mats: st.mats, sky: st.sky, sea: st.sea, post: post}); };

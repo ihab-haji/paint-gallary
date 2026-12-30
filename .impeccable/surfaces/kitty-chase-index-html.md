@@ -23,7 +23,8 @@ OWN-WORLD: Sunflower yellow (#ffc928) for Play, sea teal (#16b3a8 / deep #0b6f78
 
 STORY: Watch the kid wave in the harbor, see coins and best score at a glance, press the huge yellow Play, swipe to run, laugh at the stumble, hear "Great run!", watch the score count up, play again.
 
-FIRST VIEWPORT: Menu: title lockup top centre, coin and best plaques top-start, settings/fullscreen top-end, the 3D kid unobstructed in the middle 50%, side docks of 72px round toy buttons with tiny captions (Heroes, Missions, Trophies / Rewards, Family), and a 240px+ yellow Play slab bottom centre with a play triangle.
+FIRST VIEWPORT: Menu: "all games" exit button then coin and best plaques top-start, settings/fullscreen top-end, title lockup sized from the viewport height (never over the kid's head), the 3D kid unobstructed in the middle 50%, side docks of 72px round toy buttons with tiny captions (Heroes, Wardrobe, Missions / Gifts, Trophies, Family), a star level badge with its XP bar, and a 240px+ yellow Play slab bottom centre with a play triangle.
+ADDITIONS (same world): Wardrobe (coins only, level-locked items, board low in portrait while the 3D view slides up), folder tabs inside boards (Missions|Today, Trophies|Stickers, Scores|Map), sticker album of die-cut stickers, zone trail map, HUD race-to-best bar, name-letter tiles, surprise notes in the corner signboard, top-centre banners for places / catch-the-kitty / records, game-over XP bar with level-up pill and new-things strip.
 
 FORM: Always-on 3D stage behind DOM screens (like Balloon Panic / Freeze Dash), screens swap with a spring pop; HUD hugs the top corners and the edge, never the lane centre. seed: none (roll skipped: the direction is pinned by the user's brief, which also asked for no questions)
 

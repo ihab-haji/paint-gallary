@@ -18,8 +18,8 @@ window.KC = window.KC || {};
 
 	const kids = () =>
 		(KC.Kids && KC.Kids.list) || [
-			{id: 'laith', color: '#c2334d', portrait: 'img/ref/older-thumbsup.png'},
-			{id: 'faris', color: '#ff5a3c', portrait: 'img/ref/younger-cheer.png'}
+			{id: 'laith', color: '#c2334d', portrait: 'img/faces/laith.jpg'},
+			{id: 'faris', color: '#ff5a3c', portrait: 'img/faces/faris.jpg'}
 		];
 	const kidOf = (id) => kids().find((k) => k.id === id) || kids()[0];
 	const kidName = (id) => t('kid_' + id);

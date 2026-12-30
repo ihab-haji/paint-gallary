@@ -17,6 +17,8 @@
 		low: {post: false, refl: 0, shadow: false, dpr: 1.25}
 	};
 	var sunV = new THREE.Vector3(), camV = new THREE.Vector3(), sunUv = new THREE.Vector2();
+	var STICKERS = ['icecream', 'seagull', 'lighthouse', 'sunflower', 'boat', 'kitty', 'shell', 'crab', 'starfish', 'kite', 'anchor', 'beachball'], GEMS = ['ruby', 'sapphire', 'emerald'];
+	var FIRE = [0xff5a4d, 0xffc531, 0x58b7e8, 0x7fd6a8, 0xff8fb0, 0xc9a9f2];
 	G.debug = g;
 	// test hook: brightness of the frame as it is shown (sRGB): mean luminance, the share of clipped-white and near-black pixels, and the 99th percentile
 	G.histogram = function () {
@@ -122,7 +124,13 @@
 		envMaps();
 		g.blob = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3).rotateX(-Math.PI / 2), g.mats.blob); g.blob.renderOrder = 2; g.scene.add(g.blob);
 		W.init(g.scene, g.mats, g.quality); O.init(g.scene, g.mats); Pk.init(g.scene, g.mats, g.quality); FX.init(g.scene, g.camera, g.mats, g.quality); C.init(g.camera);
-		Pk.onCoin = onCoin; Pk.onPower = function (p) { PL.give(p.id); };
+		Pk.onCoin = onCoin; Pk.onPower = function (p) { PL.give(p.id); }; Pk.onItem = onItem;
+		// the flag that marks the best distance so far: a mast with a pennant and a chequered line across the lanes
+		var fb = new L.Builder(), fi;
+		fb.cyl(0.05, 0.07, 3.3, -3.95, 0, 0, 0xfffaf0, {seg: 6}); fb.color(0xffe27a, 1.8).sphere(0.12, -3.95, 3.36, 0, null, {seg: 6, rings: 4});
+		for (fi = -1; fi <= 1; fi += 2) { fb.color(0x1aa39a, 1.25); fb.tri2(fb.vert(-3.95, 3.25, 0, 0, 0, fi), fb.vert(-3.95, 2.45, 0, 0, 0, fi), fb.vert(-2.5, 2.85, 0, 0, 0, fi)); }
+		for (fi = 0; fi < 24; fi++) fb.plane(-3.45 + (fi >> 1) * 0.6 + (fi & 1 ? 0.3 : 0), 0.03, fi & 1 ? -0.15 : 0.15, 0.15, 0, 0, 0, 0, -0.15, null, fi & 1 ? 0x1aa39a : 0xfffaf0);
+		g.flag = new THREE.Mesh(fb.build('aTint'), g.mats.prop); g.flag.visible = false; g.flag.name = 'bestFlag'; g.scene.add(g.flag); g.bestDist = {};
 		g.tod = +g.opt.tod || 0;
 		applyQuality(g.quality);
 		on(window, 'resize', size); on(window, 'orientationchange', size);
@@ -132,12 +140,20 @@
 		on(cv, 'webglcontextlost', function (e) { e.preventDefault(); g.lost = true; autoPause(); });
 		on(cv, 'webglcontextrestored', function () { g.lost = false; envMaps(); g.last = performance.now(); g.dirty = true; });
 		In.attach(host, onInput);
+		// the wardrobe screen says what each hero (and the kitty) wears
+		g.wear = {};
+		KC.bus.on('wardrobe', function (d) { if (!d || !d.kid) return; g.wear[d.kid] = d.items || []; dress(d.kid); });
 	}
 	// a small sky for the glossy paint and the coins to reflect (the PMREM target has to be rebuilt after a lost context)
 	function envMaps() {
 		if (g.env) g.env.dispose();
 		g.env = L.makeEnv(g.renderer);
 		L.setEnv(g.mats, g.env.texture);
+	}
+	function dress(id) {
+		var k = g.kids[id], it = g.wear[id];
+		if (!it) return;
+		try { if (k && k.equip) k.equip(it); if (id === g.kidId && g.cat && g.cat.equip) g.cat.equip(it.filter(function (x) { return /^(bow|bell)/.test(x); })); } catch (e) { console.warn('KC.Game: wardrobe', e); }
 	}
 	function autoPause() { if ((g.phase === 'run' || g.phase === 'intro') && !G.paused && !g.opt.noAutoPause) G.pause(); }
 	function later(fn) { return new Promise(function (res, rej) { setTimeout(function () { try { res(fn()); } catch (e) { rej(e); } }, 0); }); }
@@ -149,6 +165,7 @@
 			try { setup(host, opt || {}); } catch (e) { reject(e); return; }
 			emit('load:progress', {p: 0.05});
 			W.build(function (p) { emit('load:progress', {p: 0.05 + p * 0.65}); })
+				.then(function () { return KC.Kids && KC.Kids.ready && KC.Kids.ready.then ? KC.Kids.ready.then(null, function () {}) : null; })   // the face textures
 				.then(function () { return later(function () { buildKid(list[0], 0); emit('load:progress', {p: 0.8}); }); })
 				.then(function () { return later(function () { buildKid(list[1], 1); emit('load:progress', {p: 0.9}); }); })
 				.then(function () { return later(function () { buildCat(); emit('load:progress', {p: 0.95}); }); })
@@ -241,14 +258,23 @@
 		if (g.opt.only) for (i = 0; i < T.TEMPLATES.length; i++) if (T.TEMPLATES[i].id === g.opt.only) tpl = T.TEMPLATES[i];
 		tut = g.opt.tutorial !== undefined ? !!g.opt.tutorial : !!(KC.Store && KC.Store.tutorialDone === false);
 		g.seed = +g.opt.seed || ((Math.random() * 1e9) | 0) + 1;
-		g.run = new T.Run({seed: g.seed, z0: -d0 - 8, tutorial: tut, forcePower: g.opt.power || null, only: tpl, onSpawn: O.spawn, onDespawn: O.despawn});
+		// the letters to collect spell the hero's name (from words.js; Latin letters)
+		g.word = String((KC.WORDS && KC.WORDS.t && KC.WORDS.t('kid_' + g.kidId, 'en')) || g.kidId || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 8);
+		g.got = [];
+		Pk.setWord(g.word);
+		g.run = new T.Run({seed: g.seed, z0: -d0 - 8, tutorial: tut, forcePower: g.opt.power || null, only: tpl, word: g.word.length, onSpawn: onSpawn, onDespawn: O.despawn});
 		if (g.opt.power) g.run.nextPower = d0 + 30;
+		if (g.opt.surprise) g.run.next[g.opt.surprise] = d0 + 20;
+		g.zone = -1; g.speedTier = Math.floor((T.speedAt(d0) - 9) / 2.2); g.nextEvent = d0 + (+g.opt.event || 330 + Math.random() * 80); g.eventN = 0; g.nextFire = 1000; g.nextChase = d0 + (+g.opt.chase || 700);
+		g.fishT = g.jetT = g.fireT = g.fastT = 0;
+		var bd = Math.max((KC.Store && KC.Store.stats && KC.Store.stats.farthest) || 0, g.bestDist[g.kidId] || 0, +g.opt.best || 0);
+		g.flagZ = bd > 80 ? -(bd + d0) : 0; g.flag.visible = !!g.flagZ; g.flag.position.z = g.flagZ;
 		g.bot = g.opt.autoplay ? new T.Bot(g.run) : null; g.botAcc = 0; g.botTut = 0;
 		g.tut = tut ? {ch: null, i: 0, shown: false, got: false} : null;
 		PL.reset(k, 1, -d0); PL.base = Math.max(1, (KC.Store && KC.Store.mult && KC.Store.mult()) || 1); PL.slow = 0.25;
 		if (d0 + HOME) C.rebase(-d0 - HOME);
 		g.d0 = d0; g.score = 0; g.nextMile = (Math.floor(d0 / MILE) + 1) * MILE; g.beaten = false; g.acc = 0; g.introT = 0; g.resumeK = 1;
-		var st = G.stats; st.score = 0; st.coins = 0; st.mult = PL.mult(); st.distance = 0; st.speed = 0; st.best = bestOf(g.kidId); st.shieldState = 0; st.lives = 2; st.alive = true;
+		var st = G.stats; st.score = 0; st.coins = 0; st.mult = PL.mult(); st.distance = 0; st.speed = 0; st.best = bestOf(g.kidId); st.shieldState = 0; st.lives = 2; st.alive = true; st.zone = ''; st.letters = {word: g.word, got: g.got};
 		g.phase = 'intro'; g.mode = 'run'; G.paused = false;
 		C.setMode('run', 1.5, C.calm ? 0 : 1, {x: 0, floor: 0});
 		// the cat bolts down the street
@@ -294,8 +320,45 @@
 		if (g.t - g.coinT > 0.045) { g.coinT = g.t; sfx('coin'); }
 		FX.coin(c.x, c.y, c.z, -PL.v);
 	}
+	/* ---------- surprises ---------- */
+	function onSpawn(ch) { O.spawn(ch); if (ch.intro) emit('mechanic', {id: ch.obs.length ? ch.obs[0].kind : ch.intro}); }
+	function coins(n) { var st = G.stats; st.coins += n; emit('coin', {total: st.coins}); }
+	// 'surprise' {kind, id, value, letters: {word, got: [indices collected]}}
+	function surprise(kind, id, value) { emit('surprise', {kind: kind, id: id, value: value, letters: {word: g.word, got: g.got.slice()}}); }
+	function stickerId() { return STICKERS[(Math.random() * STICKERS.length) | 0]; }
+	function onItem(it) {
+		var s = PL.s, x = it.x, y = it.y, z = it.z, r, id;
+		if (it.kind === 'gem') { coins(10); FX.power(x, y, z, Pk.GEMS[it.id], -PL.v); sfx('reward'); surprise('gem', GEMS[it.id], 10); }
+		else if (it.kind === 'letter') {
+			g.got.push(it.id); g.run.letterI = it.id + 1; FX.power(x, y, z, 0x1aa39a, -PL.v); sfx('reward');
+			// the whole name: a big bonus (30 coins, 500 points) and a party
+			r = g.run.letterI >= g.word.length;
+			if (r) { coins(30); PL.points += 500; FX.confetti(s.x, s.y, s.z - 12); sfx('achievement'); }
+			surprise('letter', g.word.charAt(it.id), r ? 30 : 0);
+		} else if (it.kind === 'fish') { g.fishT = 10; FX.power(x, y, z, 0x58b7e8, -PL.v); sfx('cat'); surprise('fish', 'fish', 10); }
+		else if (it.kind === 'sticker') { FX.power(x, y, z, 0xffc531, -PL.v); sfx('achievement'); surprise('sticker', stickerId(), 1); }
+		else if (it.kind === 'gift') {
+			// the box pops open: a shower of coins, a power-up, or a sticker
+			FX.confetti(s.x, s.y - 1.5, s.z - 9); sfx('reward'); r = g.opt.gift ? +g.opt.gift : Math.random();
+			if (r < 0.45) { coins(15); g.run.shower(s.z); surprise('gift', 'coins', 15); }
+			else if (r < 0.85) { id = T.POWERS[(Math.random() * T.POWERS.length) | 0]; if (id === 'flight' && -s.z < 300) id = 'magnet'; PL.give(id); surprise('gift', id, 1); }
+			else surprise('gift', stickerId(), 1);
+		}
+	}
+	// the cat on the street: she hops whatever stands in her lane
+	function catY(x, z) {
+		var cols = g.run.cols, i, c, y = 0;
+		for (i = 0; i < cols.length; i++) { c = cols[i]; if (c.dead || c.y0 > 0 || x < c.x0 - 0.2 || x > c.x1 + 0.2) continue; if (z - 2.6 < c.z1 + c.off && z + 0.7 > c.z0 + c.off && c.y1 + 0.15 > y) y = c.y1 + 0.15; }
+		return y;
+	}
+	function catOut(z) {
+		var c = g.cat;
+		if (c.root.parent !== g.scene) g.scene.add(c.root);
+		c.root.visible = true; c.root.scale.setScalar(1); c.root.rotation.set(0, 0, 0); c.root.position.set(0, 0, z); c.play('run'); g.catS.seen = false;
+	}
 	function placeCat() {
 		var sp = W.roofSpot(PL.s.z - 75), c = g.cat;
+		if (g.catS.m === 'help' || g.catS.m === 'chase') return;
 		if (!sp || sp.z > PL.s.z - 30) return;
 		if (c.root.parent !== g.scene) g.scene.add(c.root);
 		c.root.position.set(sp.x, sp.y, sp.z); c.root.rotation.set(0, 2.1, 0); c.root.scale.setScalar(1.6); c.root.visible = true; c.play('peek');
@@ -315,6 +378,26 @@
 		g.score += (z0 - s.z) * m + PL.points * m; PL.points = 0;
 		st.score = g.score; st.distance = -s.z - g.d0; st.speed = v; st.mult = m; st.shieldState = PL.left.shield > 0 ? 1 : 0; st.lives = PL.sinceHit < 6 ? 1 : 2;
 		for (i = 0; i < g.run.movers.length; i++) { o = g.run.movers[i]; if (o.act && !o.passed && o.z + o.off - o.len > s.z) { o.passed = true; sfx('vehicle'); } }
+		// zones, speed tiers, and the things that just happen
+		var d = -s.z, cs = g.catS;
+		i = T.zoneAt(d).index;
+		if (i !== g.zone) { g.zone = i; st.zone = T.ZONES[i % T.ZONES.length]; emit('zone', {id: st.zone, index: i % T.ZONES.length, lap: Math.floor(i / T.ZONES.length)}); }
+		i = Math.floor((T.speedAt(d) - 9) / 2.2);
+		if (i > g.speedTier) { g.speedTier = i; g.fastT = 1.4; emit('faster', {tier: i, speed: T.speedAt(d)}); sfx('whoosh'); }
+		if (d >= g.nextEvent) {
+			g.nextEvent = d + 430 + Math.random() * 140;
+			if (g.run.shower(s.z)) {   // coins all along the safe path ahead: dropped by a flock of gulls, or tossed up by the fountains
+				if (g.eventN++ % 2) { g.jetT = 4; g.jetZ = s.z - 18; surprise('event', 'fountain', 0); } else { W.flock(); surprise('event', 'gulls', 0); }
+				sfx('reward');
+			}
+		}
+		if (st.distance >= g.nextFire) { surprise('event', 'fireworks', g.nextFire); g.nextFire += 1000; g.fireT = 2.6; sfx('achievement'); }
+		if (g.flagZ && s.z < g.flagZ) { g.flagZ = 0; FX.confetti(s.x, s.y, s.z - 12); sfx('achievement'); emit('bestPassed', {distance: Math.round(st.distance)}); }
+		// the fish treat brings the kitty to run alongside; every so often she dares the hero to catch her
+		if (g.fishT > 0 && (cs.m === 'hidden' || cs.m === 'peek')) { catOut(s.z + 7); cs.m = 'help'; cs.in = 0; cs.lane = s.lane === 1 ? 2 : 1; }
+		else if (d >= g.nextChase && cs.m === 'hidden' && PL.sinceHit > 2 && !PL.fly && !(g.tut && g.tut.i < 4)) {
+			g.nextChase = d + 1500; catOut(s.z - 31); cs.m = 'chase'; cs.t = -1.5; sfx('cat'); emit('challenge', {id: 'catchKitty', state: 'start', dur: 20});
+		}
 		if (-s.z >= g.nextMile) { g.nextMile += MILE; g.run.bonus = true; emit('milestone', {distance: Math.round(-s.z)}); sfx('milestone'); placeCat(); }
 		if (!g.beaten && st.best > 0 && g.score > st.best) { g.beaten = true; FX.confetti(s.x, s.y, s.z - 14); }
 		if (!PL.alive) gameOver();
@@ -333,7 +416,7 @@
 		g.over = {x: s.x, y: s.floor > 0 && s.y >= s.floor - 0.5 ? s.floor : 0, z: zb};
 		k.root.visible = true; k.setLean(0); k.setSpeed(1); k.play('sad');
 		g.turn = 0; g.catS.m = 'hidden'; g.cat.root.visible = false;
-		g.best[g.kidId] = Math.max(g.best[g.kidId] || 0, Math.floor(g.score));
+		g.best[g.kidId] = Math.max(g.best[g.kidId] || 0, Math.floor(g.score)); g.bestDist[g.kidId] = Math.max(g.bestDist[g.kidId] || 0, st.distance); g.fishT = g.jetT = g.fireT = 0;
 		C.setMode('over', 1.5, 0, g.over);
 		if (nb) FX.confetti(g.over.x, g.over.y, g.over.z + 2);
 		emit('gameover', {score: Math.floor(g.score), coins: st.coins, distance: Math.floor(st.distance), kid: g.kidId, newBest: nb});
@@ -361,7 +444,7 @@
 	}
 	// the cat while a run is on: the dash at the start, then now and then a face on a rooftop
 	function catRun(dt) {
-		var c = g.cat, cs = g.catS, p = c.root.position, sp, k;
+		var c = g.cat, cs = g.catS, p = c.root.position, sp, k, i, j, q;
 		if (cs.m === 'dash') {
 			cs.t += dt; p.z -= (5 + cs.t * 17) * dt; p.x = KC.damp(p.x, 2.4, 2.5, dt); p.y = 0;
 			if (cs.t > 1.25) {
@@ -374,8 +457,25 @@
 			p.set(cs.x0 + (cs.x1 - cs.x0) * k, cs.y1 * k + Math.sin(Math.PI * k) * 2.2, cs.z0 + (cs.z1 - cs.z0) * k);
 			c.root.rotation.y = -0.5 * k;
 			if (k >= 1) { cs.m = 'hidden'; c.root.visible = false; }
+		} else if (cs.m === 'help') {
+			// ten seconds at the hero's side, in the next lane, scooping up every coin in it
+			g.fishT -= dt; cs.in = Math.min(1, cs.in + dt * 2);
+			if (PL.s.lane === cs.lane) cs.lane = PL.s.lane === 1 ? 2 : 1; else if (PL.s.lane !== 1 && cs.lane !== 1) cs.lane = 1;
+			p.x = KC.damp(p.x, T.laneX(cs.lane), 9, dt); p.z = PL.rz - 1.3 + (1 - KC.smooth(cs.in)) * 8; k = catY(p.x, p.z); p.y = KC.damp(p.y, k, k > p.y ? 16 : 9, dt);
+			for (i = 0; i < g.run.chunks.length; i++) { q = g.run.chunks[i].coins; for (j = 0; j < q.length; j++) if (q[j].alive && Math.abs(q[j].z - p.z) < 1.4 && Math.abs(q[j].x - p.x) < 0.9 && q[j].y < p.y + 1.7) { q[j].alive = false; onCoin(q[j]); } }
+			if (g.fishT <= 0) { cs.m = 'dash'; cs.t = 1.25; }
+		} else if (cs.m === 'chase') {
+			// "catch the kitty": she keeps ahead and the gap closes over 20 clean seconds; a stumble and she is gone
+			cs.t += dt; k = cs.t < 0 ? 17 - cs.t * 9 : 17 - 15.6 * cs.t / 20;
+			p.x = KC.damp(p.x, T.laneX(1 + Math.round(Math.sin(cs.t * 0.8))), 5, dt); p.z = PL.rz - k; k = catY(p.x, p.z); p.y = KC.damp(p.y, k, k > p.y ? 16 : 9, dt);
+			if (cs.t > 0 && PL.sinceHit < cs.t) { cs.m = 'dash'; cs.t = 1.25; emit('challenge', {id: 'catchKitty', state: 'fail'}); }
+			else if (cs.t >= 20) {
+				coins(40); PL.points += 1000; FX.confetti(PL.rx, PL.ry, PL.rz - 12); sfx('achievement'); c.play('happy', {duration: 1.2, then: 'run'});
+				emit('challenge', {id: 'catchKitty', state: 'win'}); emit('catCaught', {coins: 40});
+				g.fishT = 6; cs.m = 'help'; cs.in = 1; cs.lane = PL.s.lane === 1 ? 2 : 1;
+			}
 		} else if (cs.m === 'peek') {
-			if (!cs.seen && p.z > PL.rz - 26) { cs.seen = true; emit('catspot'); sfx('cat'); c.play('happy'); }
+			if (!cs.seen && p.z > PL.rz - 26) { cs.seen = true; emit('catspot'); surprise('event', 'kitty', 0); sfx('cat'); c.play('happy'); }
 			if (p.z > PL.rz + 6) { cs.m = 'hidden'; cs.seen = false; c.root.visible = false; }
 		}
 	}
@@ -386,7 +486,7 @@
 	G.quit = function () {
 		var m = g.mode === 'showroom' ? 'showroom' : 'menu';
 		if (!g.built || (g.phase !== 'run' && g.phase !== 'intro' && g.phase !== 'over')) return;
-		g.run = null; g.bot = null; g.tut = null; O.reset(); Pk.reset(); FX.reset(); PL.alive = false; PL.list.length = 0;
+		g.run = null; g.bot = null; g.tut = null; O.reset(); Pk.reset(); FX.reset(); PL.alive = false; PL.list.length = 0; g.flag.visible = false;
 		G.stats.alive = false;
 		W.reset(((Math.random() * 1e6) | 0) + 2);
 		enterIdle(m, true);
@@ -420,7 +520,11 @@
 			focus.x = PL.rx; focus.y = PL.ry; focus.z = PL.rz; focus.floor = s.ground ? PL.ry : s.floor; focus.k = KC.clamp((v - 9) / 11, 0, 1); focus.boost = PL.left.boost > 0; focus.fly = PL.fly;
 			fxs.shield = PL.left.shield > 0 ? (PL.left.shield < 2 ? 2 : 1) : 0; fxs.fly = PL.fly;
 			fxs.aura = p && p.id !== 'shield' && p.id !== 'flight' ? Pk.COLORS[p.id] : 0; fxs.blink = !!p && p.left < 2;
-			fxs.lines = g.phase === 'run' ? KC.clamp((v - 13.5) / 7, 0, 1) * 0.45 + (focus.boost ? 0.5 : 0) : 0;
+			g.fastT = Math.max(0, g.fastT - dt);
+			fxs.lines = g.phase === 'run' ? KC.clamp((v - 13.5) / 7, 0, 1) * 0.45 + (focus.boost ? 0.5 : 0) + g.fastT * 0.4 : 0;
+			// the fountains: jets of water along both sides of the street; the fireworks: a rocket every third of a second
+			if (g.jetT > 0) { g.jetT -= dt; for (n = g.frame & 1; n < 6; n += 2) { p = g.jetZ - n * 9; if (p < focus.z + 5 && p > focus.z - 60) FX.jet((g.frame & 2) ? 4.3 : -4.3, p); } }
+			if (g.fireT > 0) { g.fireT -= dt; g.fireN = (g.fireN || 0) + dt; if (g.fireN > 0.32) { g.fireN = 0; FX.fireworks(focus.x + (Math.random() - 0.5) * 14, 7 + Math.random() * 4, focus.z - 26 - Math.random() * 16, FIRE[(Math.random() * FIRE.length) | 0]); } }
 			if (g.t - g.audT > 0.5 && KC.Audio && KC.Audio.setIntensity) { g.audT = g.t; KC.Audio.setIntensity(focus.k); }
 		} else { idle(dt); fxs.shield = 0; fxs.aura = 0; fxs.fly = false; fxs.lines = 0; }
 		for (id in g.kids) if (g.kids[id].root.visible || id === g.kidId) g.kids[id].update(dt * (running ? ts : 1));

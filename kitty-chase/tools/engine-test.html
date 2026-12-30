@@ -30,7 +30,7 @@
 	var q = new URLSearchParams(location.search), scripts = [], i = 0;
 	if (q.get('bare')) document.body.className = 'bare';
 	if (q.get('audio')) scripts.push('../js/audio.js');
-	if (!q.get('stub')) scripts.push('../js/kids.js', '../js/cat.js');
+	if (!q.get('stub')) scripts.push('../img/faces/faces.js', '../js/kids.js', '../js/cat.js');
 	['look', 'world', 'track', 'obstacles', 'pickups', 'player', 'camera', 'input', 'fx', 'game'].forEach(function (n) { scripts.push('../js/engine/' + n + '.js'); });
 	// kids.js and cat.js are optional: a script that fails to load is skipped and the engine falls back to its stub
 	(function next() {
@@ -39,11 +39,11 @@
 	})();
 	function boot() {
 		var G = KC.Game, dbg = document.getElementById('dbg'), bar = document.getElementById('bar'), events = {}, frames = 0, last = performance.now(), fps = 0, worst = 0, prevT = last, opt = {};
-		['autoplay', 'stub', 'dist', 'speed', 'only', 'power', 'seed', 'tod'].forEach(function (k) { if (q.get(k)) opt[k] = q.get(k); });
+		['autoplay', 'stub', 'dist', 'speed', 'only', 'power', 'seed', 'tod', 'surprise', 'gift', 'chase', 'best', 'event'].forEach(function (k) { if (q.get(k)) opt[k] = q.get(k); });
 		if (q.get('tutorial') !== null) opt.tutorial = q.get('tutorial') === '1';
 		opt.noAutoPause = !!q.get('autoplay');
-		['run:start', 'coin', 'powerup:start', 'powerup:end', 'nearmiss', 'stumble', 'crash', 'jump', 'slide', 'lane', 'land', 'milestone', 'catspot', 'mult', 'pause', 'resume', 'tutorial', 'gameover', 'load:done'].forEach(function (n) {
-			KC.bus.on(n, function (d) { events[n] = (events[n] || 0) + 1; if (n === 'gameover') { events.last = d; if (q.get('again')) setTimeout(function () { G.quit(); G.start(); }, 2500); } });
+		['run:start', 'coin', 'powerup:start', 'powerup:end', 'nearmiss', 'stumble', 'crash', 'jump', 'slide', 'lane', 'land', 'milestone', 'catspot', 'mult', 'pause', 'resume', 'tutorial', 'gameover', 'load:done', 'surprise', 'zone', 'faster', 'mechanic', 'challenge', 'catCaught', 'bestPassed'].forEach(function (n) {
+			KC.bus.on(n, function (d) { events[n] = (events[n] || 0) + 1; (events.data = events.data || {})[n] = d; if (n === 'surprise') (events.kinds = events.kinds || {})[d.kind + ':' + d.id] = 1; if (n === 'gameover') { events.last = d; if (q.get('again')) setTimeout(function () { G.quit(); G.start(); }, 2500); } });
 		});
 		window.__kc = {info: function () { var o = G.info(); o.fps = fps; o.worstMs = worst; o.stats = G.stats; return o; }, g: G.debug, events: events, error: null};
 		G.settings({quality: q.get('quality') || 'auto', dpr: q.get('dpr') ? +q.get('dpr') : undefined});

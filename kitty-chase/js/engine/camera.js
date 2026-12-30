@@ -13,7 +13,7 @@
 	C.setMode = function (mode, dur, swoop, f) {
 		st.from.p.copy(st.cur.p); st.from.l.copy(st.cur.l); st.from.f = st.cur.f;
 		st.mode = mode; st.blend = st.first ? 1 : 0; st.dur = dur || 1; st.swoop = swoop || 0;
-		if (mode === 'over' && f) { st.ang = Math.atan2(st.cur.p.x - f.x, st.cur.p.z - f.z); st.rad = Math.max(3, Math.min(9, Math.hypot(st.cur.p.x - f.x, st.cur.p.z - f.z))); st.oh = st.cur.p.y - f.y; }
+		if (mode === 'over' && f) { st.ot = 0; st.ang = Math.atan2(st.cur.p.x - f.x, st.cur.p.z - f.z); st.rad = Math.max(3, Math.min(9, Math.hypot(st.cur.p.x - f.x, st.cur.p.z - f.z))); st.oh = st.cur.p.y - f.y; }
 		if (mode === 'run' && f) { st.cx = f.x * 0.62; st.fl = f.floor; st.jy = 0; }
 	};
 	// the world moved by dz (a new run starts back at the origin): keep the picture
@@ -39,8 +39,8 @@
 		} else if (st.mode === 'showroom') {
 			k = port ? 1.3 : 1;
 			to.p.set(f.x + Math.sin(t * 0.2) * 0.3, 1.6, f.z + 5.7 * k); to.l.set(f.x, 0.98, f.z + 0.2); to.f = port ? 48 : 34;
-		} else {   // 'over': a slow circle around the kid and the cat
-			st.ang += dt * (C.calm ? 0.12 : 0.3); st.rad = KC.damp(st.rad, port ? 5.6 : 4.3, 1.6, dt); st.oh = KC.damp(st.oh, 1.65, 1.6, dt);
+		} else {   // 'over': a slow swing from side to side in front of the kid and the cat (never round the back, never into a wall)
+			st.ot = (st.ot || 0) + dt; st.ang = KC.damp(st.ang, Math.sin(st.ot * (C.calm ? 0.14 : 0.3)) * 0.8, 1.4, dt); st.rad = KC.damp(st.rad, port ? 5.6 : 4.3, 1.6, dt); st.oh = KC.damp(st.oh, 1.65, 1.6, dt);
 			to.p.set(f.x + Math.sin(st.ang) * st.rad, f.y + st.oh, f.z + Math.cos(st.ang) * st.rad); to.l.set(f.x, f.y + 0.62, f.z); to.f = port ? 50 : 40;
 		}
 		if (st.first) { st.first = false; st.blend = 1; }

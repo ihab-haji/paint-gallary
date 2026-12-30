@@ -5,6 +5,7 @@
      scene.add(cat.root)        paws at y = 0, faces -Z, cat.height in metres
      cat.play('run', {fade})    idle, run, jump, sit, happy, cuddle, peek
      cat.setSpeed(k)  cat.setLean(v)  cat.setGrounded(b)  cat.update(dt)  cat.dispose()
+     cat.equip(['bow', 'bell'])  wardrobe; [] takes them off
 
    cuddle: the torso is centred on root's origin, upright, so parent root to kid.anchors.cuddle.
    peek:   root's origin is the top of the ledge she peeks over; only head and front paws rise above y = 0. */

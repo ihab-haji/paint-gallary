@@ -27,7 +27,7 @@
 	T.beat = function (v, d) { var b = 0.64 - (v - 9) / 11 * 0.17; return d < 400 ? b * 1.25 : b; };
 	T.level = function (d) { var k = (d - 220) / 2600; return 4 * (k < 0 ? 0 : k > 1 ? 1 : k); };
 	// the run travels through zones in a story order, round and round; each is ZONE_LEN metres (seven world segments)
-	T.ZONES = ['quay', 'gate', 'canal', 'beach', 'point', 'market'];
+	T.ZONES = ['quay', 'oldtown', 'canal', 'beach', 'lighthouse', 'market'];
 	T.ZONE_LEN = 336;
 	T.zoneAt = function (d) { var i = Math.floor((d < 0 ? 0 : d) / T.ZONE_LEN); return {index: i, id: T.ZONES[i % T.ZONES.length]}; };
 
@@ -142,7 +142,7 @@
 	// [template that shows the mechanic alone, metres from which it may appear]
 	var INTRO = {r: ['f1', 420], g: ['f2', 680], d: ['f3', 940], w: ['f4', 1200], c: ['f5', 1460]};
 	// what each zone likes to put in the way (weights on templates that hold the letter)
-	var ZB = {quay: {r: 3, x: 1.6, o: 1.6, T: 1.6}, gate: {s: 2.2, w: 3, j: 1.3}, canal: {d: 3.5, j: 1.5, v: 1.3}, beach: {g: 3, j: 1.6, s: 1.3}, point: {r: 2.2, g: 2.2, O: 1.5}, market: {x: 2.4, c: 3, v: 1.6, B: 1.6}};
+	var ZB = {quay: {r: 3, x: 1.6, o: 1.6, T: 1.6}, oldtown: {s: 2.2, w: 3, j: 1.3}, canal: {d: 3.5, j: 1.5, v: 1.3}, beach: {g: 3, j: 1.6, s: 1.3}, lighthouse: {r: 2.2, g: 2.2, O: 1.5}, market: {x: 2.4, c: 3, v: 1.6, B: 1.6}};
 	var STALL = {kind: 'stall', len: 2.0, hw: 0.95, y1: 2.2, sm: 1, pad: 0.1};
 	T.ITEMS = ITEMS;
 
