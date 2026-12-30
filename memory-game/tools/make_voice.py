@@ -1,6 +1,6 @@
 """Record the Memory Match voice with Microsoft Edge neural TTS (free, via edge-tts).
 
-Arabic is always ar-SA-ZariyahNeural with the Block Math kids settings (18% slower, gentle pitch lift: clear consonants).
+Arabic is always ar-SA-ZariyahNeural with slowed-down kids settings (18% slower, gentle pitch lift: clear consonants).
 Every Arabic phrase is written with full harakat (pausal sukun on the last letter) so each word is read correctly.
 English uses en-US-AnaNeural (a child voice).
 Card names are read from ../cards.js, so a new card only needs its name there; then run this again.
@@ -9,17 +9,12 @@ Writes audio/<ar|en>/<key>.mp3 (trimmed, same loudness, small mono MP3) and remo
 Usage:  python make_voice.py
 Needs:  pip install edge-tts miniaudio lameenc   (and node, to read cards.js)
 """
-import asyncio, importlib.util, json, os, re, subprocess, sys
+import array, asyncio, json, os, re, subprocess, sys
 
-import edge_tts
+import edge_tts, lameenc, miniaudio
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# shared trimming / loudness / MP3 settings from the Block Math voice tool
-sys.dont_write_bytecode = True
-_spec = importlib.util.spec_from_file_location('block_math_voice', os.path.join(HERE, '..', '..', 'block-math', 'tools', 'make_voice.py'))
-_bm = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_bm)
-trim_and_encode = _bm.trim_and_encode
+SR = 24000
 
 VOICES = {
     'ar': dict(voice='ar-SA-ZariyahNeural', rate='-18%', pitch='+10Hz'),
@@ -85,6 +80,34 @@ async def check_voices():
     for lang, cfg in VOICES.items():
         if cfg['voice'] not in names:
             sys.exit(f"Voice {cfg['voice']} is not available - nothing recorded.")
+
+
+def trim_and_encode(mp3_bytes):
+    snd = miniaudio.decode(mp3_bytes, output_format=miniaudio.SampleFormat.SIGNED16, nchannels=1, sample_rate=SR)
+    s = snd.samples
+    thr = 500
+    first = next((i for i in range(len(s)) if abs(s[i]) > thr), 0)
+    last = next((i for i in range(len(s) - 1, -1, -1) if abs(s[i]) > thr), len(s) - 1)
+    pad = int(SR * 0.03)
+    seg = s[max(0, first - pad):min(len(s), last + pad)]
+    fade = min(len(seg) // 4, int(SR * 0.012))  # tiny fades so clips join without clicks
+    seg = array.array('h', seg)
+    # same loudness for every clip (about -18 dBFS RMS), never clipping
+    if len(seg):
+        rms = (sum(v * v for v in seg) / len(seg)) ** 0.5 or 1
+        peak = max(abs(v) for v in seg) or 1
+        gain = min(4000 / rms, 31000 / peak)
+        seg = array.array('h', (max(-32767, min(32767, int(v * gain))) for v in seg))
+    for i in range(fade):
+        f = i / fade
+        seg[i] = int(seg[i] * f)
+        seg[-1 - i] = int(seg[-1 - i] * f)
+    enc = lameenc.Encoder()
+    enc.set_bit_rate(64)  # clearer consonants on small speakers
+    enc.set_in_sample_rate(SR)
+    enc.set_channels(1)
+    enc.set_quality(2)
+    return enc.encode(seg.tobytes()) + enc.flush()
 
 
 async def record(lang, key, text, sem):

@@ -18,7 +18,6 @@ The home screen has 4 sections:
 | 🐾 **Memory Match** | a flip-the-cards pairs game (`memory-game/`) | — |
 | 🐒 **Monkey Mischief** | a 1–4 player banana party game on one screen (`monkey-mischief/`) | — |
 | 🎈 **Balloon Panic** | a 1–4 player pass-the-balloon party game on one screen (`balloon-panic/`) | — |
-| 🥊 **Hero Brawl** | a 3D versus fight: pick one of the two brothers and beat Hulk, best of three rounds (`hero-brawl/`) | — |
 | 🧩 **Puzzle Time** | jigsaw picture puzzles (4, 6, 12 or 20 pieces) and build-the-animal puzzles (`puzzle/`) | `puzzle/pictures/` |
 
 ## Add a picture puzzle
@@ -65,7 +64,7 @@ The 🎁 button shows every prize won so far. Sounds and music are made in the b
 Prizes are saved on the device.
 
 **Voice:** every sentence is recorded with Microsoft's neural voices through [edge-tts](https://github.com/rany2/edge-tts):
-**ar-SA Zariyah** for Arabic (18% slower with a gentle pitch lift, the same settings as Block Math's kids voice) and en-US Ana for English.
+**ar-SA Zariyah** for Arabic (18% slower with a gentle pitch lift, slowed for small children) and en-US Ana for English.
 All the words live in `cup-ball/words.js`, with full harakat. After changing any spoken text, record again:
 
 ```bash
@@ -202,20 +201,4 @@ List the new game's files in `CORE` in `sw.js` so it works offline.
 - **Lines on top** keeps the black outlines visible while painting. Turn it off to paint over everything.
 - Paintings are kept while the page is open (🎨 badge on the card). Press **Save** to download a PNG.
 - Keyboard: `Ctrl/⌘ + Z` = undo, `Esc` = back to pictures.
-
-## 🥊 Hero Brawl (3D versus fight)
-
-The two brothers, modelled in 3D from their photo (hair, eyes, ears, the navy tee and the grey "W" beanie tee,
-the jeans and their own trainers), take on Hulk, a big green giant, in a rooftop stadium at sunset. Best of three rounds.
-
-- **Controls:** ◀ ▶ to move (walking away from Hulk = guarding), 👊 punch (tap again for a 3-hit combo), 👟 kick
-  (in the air: a flying kick), ⬆ jump, ⭐ super (fills up as you fight: a power dash, a flurry and a knockout uppercut).
-  Keyboard: arrows/A D, W or Space, J, K, L.
-- **Fair for little ones:** every Hulk attack is announced: his fist glows, a picture bubble pops over the hero and the
-  button to press bounces. Jump over the low sweep and the shockwaves, walk back from the big punch. Hit him enough
-  in a row and he gets dizzy. "Easy" (default) or "Strong" Hulk.
-- **Names:** tap ✏️ on a hero card to type each boy's name. Photos for the cards: `hero-brawl/img/little.jpg`, `big.jpg`.
-- **Voice:** `python3 hero-brawl/tools/make_voice.py` re-records the announcer from `hero-brawl/words.js`.
-- Everything is built in code on Three.js (`hero-brawl/js/forge.js` modelling kit, `kids.js`, `giant.js`, `poses.js`,
-  `fight.js`); no model files, works offline.
 

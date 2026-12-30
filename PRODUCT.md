@@ -10,7 +10,7 @@ web
 Young children (about 2–6) playing on a family iPad or tablet, alone or together with siblings and parents. Most can't read yet, so meaning has to come from pictures, colour, sound and a recorded voice. Parents set things up (pick players, rename them, switch language) and often play along.
 
 ## Product Purpose
-My Paint Studio is a home-made, offline-capable kids' app: painting and colouring, plus a growing set of small games (Block Math, Find the Ball, Memory Match, Monkey Mischief, Water Blaster Arena). Success means a child can open it, understand what to do without help, and want to play again. In family games, the youngest player should still feel they had a chance.
+My Paint Studio is a home-made, offline-capable kids' app: painting and colouring, plus a growing set of small games (Find the Ball, Memory Match, Monkey Mischief, Water Blaster Arena). Success means a child can open it, understand what to do without help, and want to play again. In family games, the youngest player should still feel they had a chance.
 
 ## Positioning
 A family's own app. It uses the family's own photos and its own Hero Squad (six original chibi heroes drawn in `assets/players/heroes.js`; each player picks one and can change their name), is in Arabic and English with a slow, clear recorded kids' voice, and runs from a home-screen icon with no internet.

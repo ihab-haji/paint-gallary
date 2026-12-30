@@ -27,7 +27,6 @@
 	const BOARD_FILE = 'magic-board';
 	const SECTIONS = [
 		{id: 'chase', cover: 'assets/chase.webp', icon: '🐱'},
-		{id: 'blockmath', cover: 'assets/blockmath.svg', icon: '⛏️'},
 		{id: 'cupball', cover: 'assets/cupball.svg', icon: '🎩'},
 		{id: 'memory', cover: 'assets/memory.svg', icon: '🐾'},
 		{id: 'monkey', cover: 'assets/monkey.svg', icon: '🐒'},
@@ -35,7 +34,6 @@
 		{id: 'balloon', cover: 'assets/balloon.webp', icon: '🎈'},
 		{id: 'freeze', cover: 'assets/freeze.webp', icon: '🚦'},
 		{id: 'bricks', cover: 'assets/bricks.webp', icon: '🧱'},
-		{id: 'brawl', cover: 'assets/brawl.webp', icon: '🥊'},
 		{id: 'puzzle', cover: 'assets/puzzle.svg', icon: '🧩'},
 		{id: 'album', cover: 'assets/album.svg', icon: '📸'},
 		{id: 'board', cover: 'assets/board.svg', icon: '🪄'},
@@ -66,8 +64,6 @@
 			sec_coloring_sub: 'Color fun pictures',
 			sec_level2: 'Level 2',
 			sec_level2_sub: 'Big pictures for big artists',
-			sec_blockmath: 'Block Math Adventure',
-			sec_blockmath_sub: 'Count and add in a world of blocks',
 			sec_cupball: 'Find the Ball',
 			sec_cupball_sub: 'Watch the cups and find the hidden ball',
 			sec_memory: 'Memory Match',
@@ -76,8 +72,6 @@
 			sec_monkey_sub: 'Grab bananas, steal and slip your friends: up to 4 players',
 			sec_chase: 'Kitty Chase',
 			sec_chase_sub: 'Run with Laith and Faris to catch the kitty in 3D',
-			sec_brawl: 'Hero Brawl',
-			sec_brawl_sub: 'Pick a brother and beat the green giant in 3D',
 			sec_freeze: 'Freeze Dash',
 			sec_freeze_sub: 'Run on green, freeze on red: up to 4 players',
 			sec_bricks: 'Brick Builder',
@@ -135,8 +129,6 @@
 			sec_coloring_sub: 'لوّن صورًا ممتعة',
 			sec_level2: 'المستوى ٢',
 			sec_level2_sub: 'صور كبيرة للفنانين الكبار',
-			sec_blockmath: 'مغامرة المكعبات',
-			sec_blockmath_sub: 'عُدّ واجمع في عالم المكعبات',
 			sec_cupball: 'أين الكرة؟',
 			sec_cupball_sub: 'راقب الأكواب وابحث عن الكرة',
 			sec_memory: 'لعبة الذاكرة',
@@ -145,8 +137,6 @@
 			sec_monkey_sub: 'اجمع الموز واخطفه وازلِق أصحابك: حتى ٤ لاعبين',
 			sec_chase: 'مطاردة القطة',
 			sec_chase_sub: 'اركض مع ليث وفارس لتمسك القطة',
-			sec_brawl: 'نزال الأبطال',
-			sec_brawl_sub: 'اختر بطلك واهزم العملاق الأخضر',
 			sec_freeze: 'قف وانطلق',
 			sec_freeze_sub: 'اركض عند الأخضر وقف عند الأحمر: حتى ٤ لاعبين',
 			sec_bricks: 'عالم المكعبات',
@@ -458,7 +448,7 @@
 			play.style.animationDelay = `${1200 + i * 600}ms`;
 			cover.appendChild(play);
 
-			if (section.id === 'blockmath' || section.id === 'cupball' || section.id === 'monkey' || section.id === 'water' || section.id === 'balloon' || section.id === 'freeze' || section.id === 'brawl' || section.id === 'bricks' || section.id === 'chase') {
+			if (section.id === 'cupball' || section.id === 'monkey' || section.id === 'water' || section.id === 'balloon' || section.id === 'freeze' || section.id === 'bricks' || section.id === 'chase') {
 				const badge = document.createElement('span');
 				badge.className = 'section-count letters-new';
 				badge.textContent = `✨ ${t('newBadge')}`;
@@ -492,7 +482,7 @@
 				cover.appendChild(badge);
 			}
 
-			const count = ['board', 'blockmath', 'cupball', 'memory', 'monkey', 'water', 'balloon', 'freeze', 'bricks', 'brawl', 'chase', 'puzzle'].includes(section.id) ? 0 : itemsOf({section: section.id}).length;
+			const count = ['board', 'cupball', 'memory', 'monkey', 'water', 'balloon', 'freeze', 'bricks', 'chase', 'puzzle'].includes(section.id) ? 0 : itemsOf({section: section.id}).length;
 			if (count > 0) {
 				const bubble = document.createElement('span');
 				bubble.className = 'section-count';
@@ -521,13 +511,6 @@
 	}
 
 	function openSection({id}) {
-		if (id === 'blockmath') {
-			// the block game is its own page; its 🏠 button comes back here
-			beep({freq: 560, type: 'triangle'});
-			location.href = 'block-math/index.html';
-
-			return;
-		}
 		if (id === 'memory') {
 			// the memory card game is its own page too
 			beep({freq: 560, type: 'triangle'});
@@ -553,13 +536,6 @@
 			// the 3D endless runner starring the two brothers is its own page
 			beep({freq: 560, type: 'triangle'});
 			location.href = 'kitty-chase/index.html';
-
-			return;
-		}
-		if (id === 'brawl') {
-			// the 3D versus fight against the green giant is its own page
-			beep({freq: 560, type: 'triangle'});
-			location.href = 'hero-brawl/index.html';
 
 			return;
 		}

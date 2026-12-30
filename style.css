@@ -406,7 +406,6 @@ button {
 .section-tile:nth-child(even) { --tilt: 1.2deg; }
 .section-tile:nth-child(3n) { --tilt: 0.5deg; }
 
-.tile-blockmath { --tile: #86d3f7; --tile-dark: #3f9fce; }
 .tile-cupball { --tile: #cdb8ff; --tile-dark: #9478e0; }
 .tile-memory { --tile: #ffb6d3; --tile-dark: #e0769f; }
 .tile-monkey { --tile: #a8e17f; --tile-dark: #62ad3f; }
