@@ -12,10 +12,10 @@
 	const v1 = new T.Vector3(), v2 = new T.Vector3(), v3 = new T.Vector3(), v4 = new T.Vector3(), v5 = new T.Vector3(), q1 = new T.Quaternion(), q2 = new T.Quaternion(), q3 = new T.Quaternion(), e1 = new T.Euler();
 
 	YF.loadFares = async function () {
-		if (!YF.GLB) throw Error('private/fares.v1.js is missing: run node yalla-fares/tools/pack-avatar.cjs');
-		const bytes = Uint8Array.from(atob(YF.GLB), (c) => c.charCodeAt(0));
-		YF.GLB = null; // 14 MB of text we do not need twice
-		return new Fares(await new T.GLTFLoader().parseAsync(bytes.buffer, ''));
+		if (!YF.GLB && !YF.RAW) throw Error('private/fares.v1.js is missing: run node yalla-fares/tools/pack-avatar.cjs');
+		const data = YF.RAW || Uint8Array.from(atob(YF.GLB), (c) => c.charCodeAt(0)).buffer; // RAW: unlocked on the website, see lock.js
+		YF.GLB = YF.RAW = null; // 14 MB we do not need twice
+		return new Fares(await new T.GLTFLoader().parseAsync(data, ''));
 	};
 
 	/* ---------- mess on the face: a small mask in the face's own UV space, never the supplied picture ---------- */

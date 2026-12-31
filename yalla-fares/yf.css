@@ -120,3 +120,11 @@ body:has(#start) :is(#bar, #modes, #shelf) { visibility: hidden; }
 #chefs .done { border-color: #ffc93c; background: #fff3cf; } #chefs .tick { top: -7px; right: -7px; padding: 4px; background: #ffc93c; color: #7a4a00; } #chefs .done .tick { display: grid; } #chefs .sort { display: grid; bottom: 6px; left: 6px; font-weight: 800; background: var(--cream); padding: 4px; }
 @media (max-width: 460px) { .goal.dish { width: 66px; height: 66px; border-radius: 20px; } .goal { width: 56px; height: 56px; } }
 @media (max-height: 520px) { #goals { flex-flow: column wrap-reverse; height: calc(100dvh - 90px); align-content: flex-start; } .goal.dish { width: 60px; height: 60px; } }
+#lock { display: grid; justify-items: center; gap: 14px; width: min(340px, 86vw); }
+#lock label { font-size: 24px; font-weight: 700; }
+#lock input { width: 100%; min-height: 68px; padding: 6px 18px; border: 3px solid var(--edge); border-radius: 22px; background: #fff; color: var(--ink); font: 700 26px var(--font); text-align: center; }
+#lock input:focus-visible { outline: 4px solid var(--mint); outline-offset: 2px; }
+#lock input[type=password] { letter-spacing: .3em; font-size: 34px; }
+#lock p { min-height: 1.4em; color: #a3260f; font-size: 18px; font-weight: 700; }
+#lock button { min-width: 180px; min-height: 68px; border-radius: 99px; background: var(--go); color: #fff; font-size: 28px; font-weight: 800; }
+#lock button:disabled { opacity: .6; }

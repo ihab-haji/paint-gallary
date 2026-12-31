@@ -1975,11 +1975,11 @@
 		return api;
 	}
 
-	if (KC.Fares) SPEC.faris.portrait = '../yalla-fares/private/kitty-chase-face.jpg'; // a picture of the private model stays with it
+	if (KC.Fares && !KC.Fares.locked) SPEC.faris.portrait = '../yalla-fares/private/kitty-chase-face.jpg'; // a picture of the private model stays with it
 
 	KC.Kids = {
 		// resolves when Laith's model is parsed and Faris's face photograph is in its texture (both start loading now, not at the first build)
-		ready: Promise.all([KC.Orbit.ready, KC.Fares ? KC.Fares.ready : KC.Faris ? KC.Faris.ready : faceMap('faris', SPEC.faris.skin).userData.loaded]),
+		ready: Promise.all([KC.Orbit.ready, KC.Fares ? KC.Fares.ready.catch(() => KC.Faris && KC.Faris.ready) : KC.Faris ? KC.Faris.ready : faceMap('faris', SPEC.faris.skin).userData.loaded]),
 		list: Object.keys(SPEC).map((id) => ({id, color: SPEC[id].color, portrait: SPEC[id].portrait})),
 		states: Object.keys(DEF).concat(Object.keys(ADD)),
 		// what kid.equip() understands: 'type' or 'type-colour'; types maps each type to its default colour

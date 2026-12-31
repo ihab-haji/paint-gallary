@@ -2,7 +2,9 @@
 
 Feed him, dress him, wash him, surprise him. Arabic first, English in the grown-ups' menu. No build step, no network, no tracking.
 
-**Private.** The game needs `private/fares.v1.js`, which holds the family's 3D model. That folder, `FaresWeb/`, `FaresMatch/` and `Fares*.glb` are git-ignored because this repository is public. Keep pictures of the game in `private/` too. Without the file the page only shows a note.
+**Private.** The game needs `private/fares.v1.js`, which holds the family's 3D model. That folder, `FaresWeb/`, `FaresMatch/` and `Fares*.glb` are git-ignored because this repository is public. Keep pictures of the game in `private/` too. On the website there is only `family.bin`, a locked copy: it opens with the family link and the password, once per device (`js/lock.js`).
+
+- Lock it again after the model or the password changes: `node tools/lock-avatar.cjs <password> <website address>`. It prints the family link. The secret in that link lives in `private/family-key.txt`: never commit it or post the link in public.
 
 - Play: open `index.html`.
 - Make the private file again: `node tools/pack-avatar.cjs` (`--check` compares it with `FaresWeb/Fares.glb`, which is never changed).

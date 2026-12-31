@@ -26,8 +26,8 @@
 	const MAGIC_SIZES = [22, 34, 50, 72]; // the 4 size buttons, used by the magic brush
 	const BOARD_FILE = 'magic-board';
 	const SECTIONS = [
-		// stars a private family model that only exists on this computer, so the public website never shows this card
-		...(['', 'localhost', '127.0.0.1'].includes(location.hostname) ? [{id: 'fares', cover: 'yalla-fares/private/cover.png', icon: '🍩'}] : []),
+		// stars a private family model: on the website the game asks for the password, and its picture there shows only food
+		{id: 'fares', cover: ['', 'localhost', '127.0.0.1'].includes(location.hostname) ? 'yalla-fares/private/cover.png' : 'assets/fares.webp', icon: '🍩'},
 		{id: 'chase', cover: 'assets/chase.webp', icon: '🐱'},
 		{id: 'cupball', cover: 'assets/cupball.svg', icon: '🎩'},
 		{id: 'memory', cover: 'assets/memory.svg', icon: '🐾'},
@@ -539,7 +539,7 @@
 			return;
 		}
 		if (id === 'fares') {
-			// the feed / dress / wash game is its own page; its model is private and stays on this computer
+			// the feed / dress / wash game is its own page; its model is private, so the website asks for a password
 			beep({freq: 560, type: 'triangle'});
 			location.href = 'yalla-fares/index.html';
 

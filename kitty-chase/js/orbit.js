@@ -96,7 +96,7 @@
 		return t;
 	}
 
-	// id, glb (base64), height in the game and tall (the model's own) in metres, state -> clip changes, fill, prep(clips, scene), equip(model, items)
+	// id, glb (base64, or a promise of an ArrayBuffer), height in the game and tall (the model's own) in metres, state -> clip changes, fill, prep(clips, scene), equip(model, items)
 	// jump: the Jump clip in seconds: where a slide starts, deepest crouch, just before the feet leave the ground, highest point, feet down again
 	// face: {y, h, w}: middle, height and least width of his close-up picture, react: the states that answer a tap on him (game.js)
 	// lift: how far a slide raises him so that his back or hands just touch the ground, in metres
@@ -105,13 +105,15 @@
 		const CLIPS = [...new Set(Object.values(STATES).concat('Walk'))];
 		const HOLD = {jump: J.apex, fall: J.down, slide: J.crouch, fly: J.apex}; // these states stop the clip here until the next state
 		let asset = null;
-		const ready = new Promise((res, rej) => {
-			if (!glb) throw new Error('kid:' + id + ': the packed model is not loaded');
-			const s = atob(glb);
-			const bytes = new Uint8Array(s.length);
-			for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
+		const ready = Promise.resolve(glb).then((data) => {
+			if (!data) throw new Error('kid:' + id + ': the packed model is not loaded');
 			glb = null; // the text is not needed twice
-			new T.GLTFLoader().parse(bytes.buffer, '', res, rej);
+			if (typeof data === 'string') {
+				const s = atob(data), bytes = new Uint8Array(s.length);
+				for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
+				data = bytes.buffer;
+			}
+			return new Promise((res, rej) => new T.GLTFLoader().parse(data, '', res, rej));
 		}).then((gltf) => {
 			const clips = {};
 			gltf.animations.forEach((c) => (clips[c.name] = c));
@@ -278,11 +280,13 @@
 	KC.ORBIT_GLB = null;
 
 	const YF = window.YF;
-	if (!YF || !YF.GLB) return;
+	// on the website his model is locked (yalla-fares/js/lock.js): only a device that was unlocked there has him here
+	const locked = !!(YF && !YF.GLB && YF.Lock && YF.Lock.ready && window.isSecureContext && location.protocol !== 'file:');
+	if (!YF || !(YF.GLB || locked)) return;
 	const TINT = {red: '#d8322c', teal: '#16b3a8', gold: '#ffc928', pink: '#ff8fb1', orange: '#ff8a1f', lime: '#9ddb3a', home: '#ff5a4e', away: '#3fb6ff'};
 	const WORN = {cap: 'Cap', shades: 'Onyx', kit: 'Knit', shoes: 'Suede'}; // shop item -> the material it colours
 	KC.Fares = supplied({
-		id: 'faris', glb: YF.GLB, height: 1.09, tall: 1.03, lift: 0.02, state: {celebrate: 'Dance', laugh: 'Laugh', wink: 'Wink', surprise: 'Surprise', yum: 'Yum'},
+		id: 'faris', glb: YF.GLB || YF.Lock.open().then((o) => { KC.Kids.list.find((k) => k.id === 'faris').portrait = URL.createObjectURL(o.face); return o.glb; }), height: 1.09, tall: 1.03, lift: 0.02, state: {celebrate: 'Dance', laugh: 'Laugh', wink: 'Wink', surprise: 'Surprise', yum: 'Yum'},
 		face: {y: 0.881, h: 0.348, w: 0.225}, react: ['laugh', 'wink', 'surprise', 'yum'], // the approved portrait (FaresPortrait.js): metres in the model's own size
 		jump: {dip: 0.25, crouch: 0.515, off: 0.25, apex: 0.515, down: 0.8}, // no crouch in his clip: he slides with his knees drawn up
 		prep(clips, scene) {
@@ -304,4 +308,6 @@
 		}
 	});
 	YF.GLB = null;
+	KC.Fares.locked = locked;
+	KC.Fares.ready.catch(() => { KC.Fares = null; }); // no internet: the modelled Faris plays
 })();

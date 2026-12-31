@@ -1,9 +1,10 @@
 /* Lets the installed app (iPad / Android home screen) open fast and work WITHOUT internet.
    - The first time it opens online, it saves the whole app: pages, code, every picture, your photos and the fonts.
    - Pages, code and styles: always try the newest version first, fall back to the saved copy when offline.
-   - Pictures and fonts: use the saved copy (they rarely change). */
-const CACHE = 'paint-studio-brick-free-01';
+   - Pictures: show the saved copy at once and fetch the newest one for next time. Fonts: use the saved copy. */
+const CACHE = 'paint-studio-fresh-02';
 const CORE = ['./', 'index.html', 'style.css', 'magic.js', 'app.js', 'images.js', 'images-list.js', 'manifest.webmanifest',
+	'yalla-fares/js/lock.js', 'assets/fares.webp', 'assets/chase.webp',
 	'assets/album.svg', 'assets/board.svg', 'assets/coloring.svg', 'assets/level2.svg',
 	'assets/cupball.svg', 'cup-ball/index.html', 'cup-ball/cup-ball.css', 'cup-ball/cup-ball.js', 'cup-ball/words.js', 'cup-ball/audio/ar/index.js', 'cup-ball/audio/en/index.js',
 	'assets/memory.svg', 'memory-game/index.html', 'memory-game/cards.js',
@@ -183,5 +184,12 @@ self.addEventListener('fetch', (event) => {
 			.then(save)
 			.catch(() => caches.match(request, {ignoreSearch: true}).then((saved) => saved || caches.match('index.html')));
 
-	event.respondWith(request.destination === 'image' || isFont ? savedFirst() : networkFirst());
+	if (request.destination === 'image' && !isFont) {
+		const newest = fetch(request, {cache: 'no-cache'}).then(save);
+		event.waitUntil(newest.catch(() => {}));
+		event.respondWith(caches.match(request).then((saved) => saved || newest));
+
+		return;
+	}
+	event.respondWith(isFont ? savedFirst() : networkFirst());
 });
