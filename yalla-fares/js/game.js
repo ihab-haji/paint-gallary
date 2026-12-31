@@ -59,11 +59,11 @@
 			const dancing = f.doing === 'Dance'; this.full = Tummy.rest(this.full, dt, dancing); f.wantFull = this.full;
 			if (this.drag) this.dragged(dt); if (this.cloth) this.wiping(dt);
 			this.idle(dt);
-			const w = this.room.want; w.close = this.drag ? Math.max(this.close, 0.0) : this.close; w.hat = Math.max(this.tailor.tall || 0, (this.surprise && this.surprise.tall) || 0); w.jump = f.doing === 'Jump' ? 1 : 0;
+			const w = this.room.want; w.close = this.drag ? Math.max(this.close, 0.0) : this.close; w.hat = Math.max(this.tailor.tall || 0, (this.surprise && this.surprise.tall) || 0); w.jump = f.doing === 'Jump' ? 1 : 0; w.work = this.surprise && this.surprise.work ? 1 : 0;
 			f.update(dt); if (this.surprise && this.surprise.tick) this.surprise.tick(dt);
 			if (this.held) this.carry(); this.room.update(dt, f);
 		}
-		pause() { if (!this.running) return; this.running = false; cancelAnimationFrame(this.raf); this.stopHands(); A.pause(); }
+		pause() { if (!this.running) return; if (this.surprise && this.surprise.sleep) this.surprise.sleep(); this.running = false; cancelAnimationFrame(this.raf); this.stopHands(); A.pause(); }
 		resume() { if (this.running || !this.f || document.hidden) return; this.running = true; this.prev = performance.now(); A.resume(); this.raf = requestAnimationFrame((t) => this.tick(t)); }
 		stopHands() { if (this.drag) this.dragEnd(true); if (this.cloth) this.clothUp(); }
 		dispose() { this.running = false; cancelAnimationFrame(this.raf); this.flow.cancel(); this.off.forEach((fn) => fn()); this.off = []; A.dispose(); this.f.dispose(); this.room.dispose(); }
@@ -274,8 +274,8 @@
 		/* ---------- clothes ---------- */
 		dressUp(quiet) { this.tailor.show(this.outfit.on, this.save.tint); this.save.outfit = {...this.outfit.on}; if (!quiet) this.store(); }
 		wear(id) {
-			this.wake(); if (this.food) this.flow.cancel(); const r = this.outfit.wear(id); this.dressUp(); A.sfx('cloth'); A.sfx(r.on ? 'pop' : 'drop'); this.tailor.kick = 0.7;
-			if (r.on) { const it = YF.ITEMS[id], big = ['top', 'outer', 'bottom', 'shoes', 'back', 'hand'].includes(it.slot); this.fx('star', v1.set(0, it.slot === 'shoes' || it.slot === 'bottom' ? 0.35 : big ? 0.65 : 1, -0.1), 8); this.perform(it.gag, {close: big ? 0 : 0.35}); if (it.slot === 'hand') this.after = null; }
+			this.wake(); if (this.food) this.flow.cancel(); const r = this.outfit.wear(id); this.dressUp(); A.sfx('cloth'); A.sfx(!r.on ? 'drop' : YF.ITEMS[id].slot === 'suit' ? 'surprise' : 'pop'); this.tailor.kick = 0.7;
+			if (r.on) { const it = YF.ITEMS[id], big = ['suit', 'top', 'outer', 'bottom', 'shoes', 'back', 'hand'].includes(it.slot); this.fx('star', v1.set(0, it.slot === 'shoes' || it.slot === 'bottom' ? 0.35 : big ? 0.65 : 1, -0.1), 8); this.perform(it.gag, {close: big ? 0 : 0.35}); if (it.slot === 'hand') this.after = null; }
 			this.checkWorn(); return r;
 		}
 		checkWorn() { const on = Object.values(this.outfit.on); if (YF.wornSurprise) YF.wornSurprise(this, on); }

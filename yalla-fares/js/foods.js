@@ -235,10 +235,11 @@
 		}
 		return out;
 	}
-	YF.makeFood = function (id) {
+	YF.makeFood = function (id, own) { // own: a dish the child made: a maker like those in HAND, or a list like those in CUP
 		const f = byId[id], g = new T.Group(); if (!f) throw Error('Unknown food ' + id);
 		const u = g.userData = {food: f, left: f.bites, spots: []}, k = new YF.Kit();
-		if (HAND[id]) { k.smooth = ['pear', 'berry', 'pineapple', 'fig', 'carrot', 'corn', 'broccoli', 'maamoul', 'mushroom'].includes(id); HAND[id](k); u.main = k.mesh({food: true, bump: 0.0011}); u.spots = id === 'cherry' ? [new T.Vector4(0.6, -0.25, 0, 0.5), new T.Vector4(-0.42, -0.4, 0, 0.5)] : spots(u.main.geometry, f.bites); g.add(u.main); if (!['pizza', 'melon', 'carrot', 'cucumber', 'banana', 'popsicle', 'ice', 'pistachio', 'manousheh', 'corn'].includes(id)) u.main.rotation.x = 0.12; }
+		if (typeof own === 'function') { own(k); u.main = k.mesh({food: true, bump: 0.0011}); u.spots = spots(u.main.geometry, f.bites); g.add(u.main); }
+		else if (HAND[id]) { k.smooth = ['pear', 'berry', 'pineapple', 'fig', 'carrot', 'corn', 'broccoli', 'maamoul', 'mushroom'].includes(id); HAND[id](k); u.main = k.mesh({food: true, bump: 0.0011}); u.spots = id === 'cherry' ? [new T.Vector4(0.6, -0.25, 0, 0.5), new T.Vector4(-0.42, -0.4, 0, 0.5)] : spots(u.main.geometry, f.bites); g.add(u.main); if (!['pizza', 'melon', 'carrot', 'cucumber', 'banana', 'popsicle', 'ice', 'pistachio', 'manousheh', 'corn'].includes(id)) u.main.rotation.x = 0.12; }
 		else if (BOWL[id]) {
 			const [c, fill, two, kind, rough, top] = BOWL[id];
 			k.lathe(c, [0, 0, 0], [[0, -0.55], [0.38, -0.55], [0.42, -0.46], [0.72, -0.2], [0.93, 0.2], [0.98, 0.36], [0.93, 0.38], [0.88, 0.22], [0.66, -0.12], [0, -0.32]], {k: 'speck', r: 0.25, seg: 40}); k.ring('#d9964a', [0, 0.37, 0], 0.955, 0.028, {a: [1.5708, 0, 0], r: 0.3, seg: 6});
@@ -247,7 +248,7 @@
 			u.spoon = spoon(); const p = new YF.Kit(); p.ball(fill, [0, 0.03, 0], [0.24, 0.13, 0.29], {k: kind, f: two, r: rough}); p.ball(two, [0.05, 0.1, 0.04], [0.14, 0.08, 0.16], {k: kind, f: fill, r: rough}); u.portion = p.mesh({bump: 0.001}); u.spoon.add(u.portion); u.spoon.position.set(0.3, 0.55, 0.25); u.spoon.rotation.set(-0.5, 0.7, 0); u.portion.visible = false; g.add(u.spoon);
 			g.children.forEach((m) => { m.rotation.x += m === u.spoon ? 0 : 0.0; });
 		} else {
-			const [c, cup, extra] = CUP[id], glass = cup === 'glass', out = [[0, -0.95], [0.46, -0.95], [0.5, -0.9], [0.62, 0.78], [0.6, 0.82], [0.57, 0.78], [0.46, -0.8], [0, -0.82]];
+			const [c, cup, extra] = own || CUP[id], glass = cup === 'glass', out = [[0, -0.95], [0.46, -0.95], [0.5, -0.9], [0.62, 0.78], [0.6, 0.82], [0.57, 0.78], [0.46, -0.8], [0, -0.82]];
 			if (glass) { k.lathe('#f1fbf8', [0, 0, 0], out, {r: 0.06, seg: 36}); k.ring('#ffffff', [0, 0.8, 0], 0.595, 0.024, {a: [1.5708, 0, 0], r: 0.1, seg: 6}); u.cup = k.mesh({clear: 0.17, double: true}); u.cup.material.depthWrite = false; u.cup.castShadow = false; u.cup.renderOrder = 3; }
 			else { k.lathe(cup, [0, 0, 0], [[0, -0.95], [0.55, -0.95], [0.62, -0.86], [0.62, 0.74], [0.59, 0.8], [0.55, 0.74], [0.54, -0.78], [0, -0.82]], {k: 'speck', r: 0.25, seg: 36}); k.ring(cup, [0.68, -0.08, 0], 0.32, 0.085, {k: 'speck', r: 0.25, arc: Math.PI, a: [0, 0, -Math.PI / 2]}); u.cup = k.mesh({double: true}); }
 			const l = new YF.Kit(); l.lathe(c, [0, 0, 0], [[0, -0.81], [0.45, -0.8], [0.545, 0.62], [0, 0.62]], {k: id === 'fizz' ? 'speck' : 'plain', f: c, r: 0.25, seg: 36}); u.liquid = l.mesh({liquid: true}); u.level = 0.6; u.liquid.material.userData.u.uLevel.value.set(0, 1, 0, 0.6); g.add(u.liquid);

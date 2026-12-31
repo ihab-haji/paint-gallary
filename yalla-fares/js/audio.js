@@ -181,14 +181,18 @@
 
 	/* ---------- playing it live ---------- */
 	const set = {music: 0.8, sfx: 0.9, muted: false};
-	let ctx, master, musicBus, sfxBus, duck, band, timer, next = 0, bar = 0, mood = 'calm', wanted = 'calm', wantPlay = false, log = [];
+	// the parts of the band, in the order they join in while he builds something
+	const PARTS = ['perc', 'drums', 'bass', 'chords', 'lead', 'pad', 'sparkle'];
+	let parts = null, touched = 0;
+	const blend = (t, ramp) => { for (const k of PARTS) band.bus[k].gain.setTargetAtTime(parts ? (parts[k] ? MOODS[mood][k] : 0) : MOODS[mood][k], t, ramp); };
+	let ctx, master, musicBus, sfxBus, voiceBus, duck, band, timer, next = 0, bar = 0, mood = 'calm', wanted = 'calm', wantPlay = false, log = [];
 	function build() {
 		const AC = window.AudioContext || window.webkitAudioContext;
 		if (!AC) return false;
 		ctx = new AC({latencyHint: 'interactive'});
 		master = ctx.createDynamicsCompressor(); master.threshold.value = -14; master.ratio.value = 3.5; master.attack.value = 0.006; master.release.value = 0.18;
 		const lift = ctx.createGain(); lift.gain.value = 1.35; master.connect(lift).connect(ctx.destination);
-		musicBus = ctx.createGain(); duck = ctx.createGain(); sfxBus = ctx.createGain();
+		musicBus = ctx.createGain(); duck = ctx.createGain(); sfxBus = ctx.createGain(); voiceBus = ctx.createGain(); voiceBus.connect(ctx.destination); // his echo skips the compressor: that one is for the band and makes speech pump
 		duck.connect(musicBus).connect(master); sfxBus.connect(master);
 		band = new Band(ctx, duck); band.mood(mood, 0, 0.01); gains(0.01);
 		return true;
@@ -196,14 +200,14 @@
 	function gains(ramp) {
 		if (!ctx) return;
 		musicBus.gain.setTargetAtTime(set.muted ? 0 : set.music * 0.62, ctx.currentTime, ramp || 0.08);
-		sfxBus.gain.setTargetAtTime(set.muted ? 0 : set.sfx, ctx.currentTime, ramp || 0.04);
+		for (const b of [sfxBus, voiceBus]) b.gain.setTargetAtTime(set.muted ? 0 : set.sfx, ctx.currentTime, ramp || 0.04);
 	}
 	function tick() {
 		if (!ctx || ctx.state !== 'running') return;
 		if (next < ctx.currentTime - 0.2) next = ctx.currentTime + 0.06;
 		while (next < ctx.currentTime + 0.35) {
 			if ((wanted === 'sneaky') !== (mood === 'sneaky')) bar = 0; // another tune starts on its first bar
-			if (wanted !== mood) { mood = wanted; band.mood(mood, next, 0.35); }
+			if (wanted !== mood) { mood = wanted; blend(next, 0.35); }
 			const list = mood === 'sneaky' ? SBARS : BARS;
 			// silent music is not worth the battery
 			if (set.music > 0 && !set.muted) band.bar(list[bar % list.length], next, mood === 'dance');
@@ -273,9 +277,19 @@
 		again: () => { ding('pizz', 69, 0.5); ding('pizz', 66, 0.45, 0.16); },
 		win: () => { [[74, 0], [78, 0.1], [81, 0.2], [86, 0.32], [90, 0.44]].forEach(([m, at]) => { ding('marimba', m, 0.45, at); ding('glock', m, 0.16, at); }); knock('riq', 0.4, 0.44); knock('clap', 0.4, 0.44); },
 		surprise: () => { knock('dum', 0.6); [69, 74, 78, 81, 86].forEach((m, i) => ding('oud', m, 0.4, 0.05 + i * 0.05)); ding('glock', 93, 0.2, 0.34); },
+		tick: () => knock('ka', 0.3, 0, 1.6),
+		roller: () => { knock('dum', 0.16, 0, 1.5); hiss(260, 190, 0.16, 0.12, {q: 1.2, soft: 0.05}); },
+		crunch: () => { crackle(16, 0.2, 1500, 6000, 0.45); hiss(1200, 500, 0.14, 0.16); },
+		stretch: () => tone(rnd(240, 300), rnd(620, 760), 0.4, 0.06, {type: 'triangle', soft: 0.08}),
+		bubble: () => tone(rnd(240, 420), rnd(560, 820), 0.06, 0.05),
+		pour: () => { hiss(rnd(500, 800), rnd(900, 1500), 0.2, 0.09, {q: 2.5, soft: 0.05}); tone(rnd(380, 620), rnd(500, 820), 0.09, 0.035); },
+		crack: () => { crackle(7, 0.05, 2200, 6000, 0.5); tone(900, 300, 0.05, 0.12); },
+		squish: () => { hiss(500, 220, 0.16, 0.26, {q: 1.4, soft: 0.02}); tone(170, 90, 0.14, 0.2); },
+		ice: () => { knock('shaker', 0.7); knock('spoon', 0.16, 0, rnd(1.1, 1.5)); },
 		perc: ({n}) => { const k = ['spoon', 'tak', 'dum', 'clap', 'riq'][n || 0]; knock(k, 0.75); ding('marimba', PENTA[n || 0], 0.28); }
 	};
 	const LOUD = {win: 1, surprise: 1, sneeze: 1};
+	let hushed = false;
 
 	YF.Audio = {
 		BAR, SONG, SFX, MOODS, set,
@@ -290,9 +304,34 @@
 			if (!SFX[name]) throw Error('Unknown sound ' + name);
 			if (!ctx || ctx.state !== 'running' || set.muted || !set.sfx) return;
 			SFX[name](o || {});
-			if (LOUD[name]) { const t = ctx.currentTime; duck.gain.cancelScheduledValues(t); duck.gain.setTargetAtTime(0.45, t, 0.03); duck.gain.setTargetAtTime(1, t + 0.7, 0.25); }
+			if (LOUD[name] && !hushed) { const t = ctx.currentTime; duck.gain.cancelScheduledValues(t); duck.gain.setTargetAtTime(0.45, t, 0.03); duck.gain.setTargetAtTime(1, t + 0.7, 0.25); }
 		},
 		volume(o) { Object.assign(set, o); gains(); },
+		PARTS,
+		// which parts play: a number (the first n), a list of names, or null for the whole band
+		layers(p) { parts = p === null ? null : Object.fromEntries(PARTS.map((k, i) => [k, typeof p === 'number' ? i < p : p.includes(k)])); if (ctx) blend(ctx.currentTime, 0.12); },
+		// notes that fit what the band is playing right now, low to high
+		scale() { const b = log.length ? (mood === 'sneaky' ? SBARS : BARS)[log[Math.max(0, log.length - 2)].bar % (mood === 'sneaky' ? SBARS : BARS).length] : BARS[0], own = new Set(CH[b.ch].map((m) => m % 12)); if (mood !== 'sneaky' && b.s.name !== 'C') for (const m of [2, 4, 6, 9, 11]) if (![...own].some((q) => Math.abs(q - m) === 1 || Math.abs(q - m) === 11)) own.add(m); return Array.from({length: 27}, (_, i) => 67 + i).filter((m) => own.has(m % 12)); },
+		// a finger on something: x 0..1 is low to high. Always in tune, always on the grid
+		touch(x, inst, vol) {
+			if (!ctx || ctx.state !== 'running' || set.muted || !set.sfx) return false; const now = ctx.currentTime; if (now < touched) return false;
+			const from = log.length ? log[0].t : now, q = from + Math.ceil((now - from) / S16) * S16, l = this.scale(); touched = q + S16 * 0.6;
+			ding(inst || 'marimba', l[Math.round(clamp(x, 0, 1) * (l.length - 1))], vol || 0.34, q - now); return true;
+		},
+		hush(on) { if (ctx) { duck.gain.cancelScheduledValues(ctx.currentTime); duck.gain.setTargetAtTime(on ? 0 : 1, ctx.currentTime, 0.08); } hushed = !!on; },
+		/* the microphone: heard(block) gets the sound as it comes in. Resolves to a function that switches it off */
+		async mic(heard) { // the plain microphone: the browser's own cleaning swallowed first words, and he never listens while he talks. voice.js evens it out
+			if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(Error('no microphone here'), {name: 'NotFoundError'});
+			this.unlock(); const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1}, video: false});
+			if (!ctx) { stream.getTracks().forEach((t) => t.stop()); throw Error('closed'); }
+			await ctx.resume(); const src = ctx.createMediaStreamSource(stream), low = ctx.createBiquadFilter(), node = ctx.createScriptProcessor(4096, 1, 1), nil = ctx.createGain(); low.type = 'highpass'; low.frequency.value = 90; nil.gain.value = 0; // an old kind of node on purpose: worklets cannot load when the game is opened as a file. The long buffer keeps words whole when a picture takes long to draw
+			node.onaudioprocess = (e) => heard(e.inputBuffer.getChannelData(0), ctx.sampleRate); src.connect(low).connect(node).connect(nil).connect(ctx.destination);
+			return () => { node.onaudioprocess = null; src.disconnect(); low.disconnect(); node.disconnect(); nil.disconnect(); stream.getTracks().forEach((t) => t.stop()); };
+		},
+		say(samples, sr) { // plays a voice once and wipes it; tells how far it is, for his lips
+			const b = ctx.createBuffer(1, samples.length, sr), s = ctx.createBufferSource(); b.copyToChannel(samples, 0); s.buffer = b; s.connect(voiceBus); const t = ctx.currentTime + 0.03, wipe = () => b.getChannelData(0).fill(0); let over = false; s.onended = () => { over = true; wipe(); }; s.start(t);
+			return {at: () => ctx.currentTime - (ctx.outputLatency || 0) - t, get over() { return over; }, stop() { try { s.stop(); } catch (e) { /* already quiet */ } wipe(); }};
+		},
 		beat() {
 			if (!ctx || !log.length) return null;
 			const t = ctx.currentTime - (ctx.outputLatency || 0);

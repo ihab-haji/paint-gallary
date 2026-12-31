@@ -15,7 +15,8 @@ Feed him, dress him, wash him, surprise him. Arabic first, English in the grown-
 | `js/acts.js`, `js/fares.js` | his movements, face, hands, stains |
 | `js/room.js`, `js/stuff.js` | kitchen, camera, mirror tray, glow, quality levels, materials |
 | `js/audio.js` | the music and all sounds, made in code |
-| `js/game.js`, `js/surprises.js` | eating, dragging, wiping, dressing; the twelve surprises and the asking game |
+| `js/game.js` | eating, dragging, wiping, dressing |
+| `js/surprises.js`, `js/challenges.js` | the surprises, and the challenges (harder after every win, up to three stars) |
 | `js/ui.js`, `js/words.js`, `js/main.js` | buttons, shelves, album, menu, words, start |
 
 New food: one row in `foods.js` (data) and one model beside it. New clothes: one row in `ROWS` and one maker in `MAKE` in `wear.js`. The tests say what is missing.

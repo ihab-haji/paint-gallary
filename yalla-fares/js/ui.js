@@ -4,11 +4,14 @@
 	const YF = window.YF = window.YF || {}, T = window.THREE, A = YF.Audio, $ = (id) => document.getElementById(id), word = (k) => YF.word(k), icon = (n) => YF.icon(n);
 	const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
 	const CATS = [['fruit', 'apple'], ['levant', 'kunafa'], ['sweet', 'ice'], ['meal', 'burger'], ['bakery', 'donut'], ['drink', 'orangejuice'], ['veg', 'carrot']];
-	const RAILS = [['hats', 'chef', ['hat']], ['coats', 'abaya', ['outer']], ['tops', 'tee', ['top']], ['legs', 'boots', ['bottom', 'shoes']], ['faces', 'bigglasses', ['face', 'neck']], ['props', 'umbrella', ['hand', 'back']]];
+	const RAILS = [['heroes', 'lion', ['suit']], ['hats', 'chef', ['hat']], ['coats', 'abaya', ['outer']], ['tops', 'tee', ['top']], ['legs', 'boots', ['bottom', 'shoes']], ['faces', 'bigglasses', ['face', 'neck']], ['props', 'umbrella', ['hand', 'back']]];
 	const TOOLS = ['napkin', 'sponge', 'towel'], MESSY = ['choc', 'milk', 'berry', 'cookie'], FIRST = ['donut', 'lemon', 'milk'];
 
 	class UI {
-		constructor() { this.pics = {}; this.wait = []; this.mode = 'feed'; this.tab = {feed: 'first', dress: 'hats'}; this.v = new T.Vector3(); this.bubble = 0; }
+		constructor() {
+			// a picture is only drawn once it is nearly on the screen: a long list costs nothing until it is scrolled
+			this.want = new WeakMap(); this.seen = new IntersectionObserver((l) => { for (const e of l) if (e.isIntersecting) { this.seen.unobserve(e.target); const w = this.want.get(e.target); if (w) { this.wait.push(w); if (this.g) this.g.wake(); } } }, {rootMargin: '120px', scrollMargin: '160px'});
+			this.pics = {}; this.wait = []; this.mode = 'feed'; this.tab = {feed: 'first', dress: 'all', surprise: 'cook'}; this.v = new T.Vector3(); this.bubble = 0; }
 		bind(game) {
 			this.g = game; const on = (id, fn) => $(id).addEventListener('click', fn);
 			for (const b of document.querySelectorAll('#modes button')) b.addEventListener('click', () => { A.unlock(); A.sfx('tap'); this.setMode(b.dataset.mode); });
@@ -29,6 +32,7 @@
 		layout() { // tells the camera which part of the screen is free, so he always stands in the middle of it, head to toe
 			const s = $('stage').getBoundingClientRect(), wide = s.width > s.height * 1.05, was = this.wide; this.wide = wide; document.body.classList.toggle('wide', wide);
 			const box = (id) => $(id).getBoundingClientRect(), room = this.g.room; if (!room) return;
+			if (document.body.classList.contains('cooking')) { room.safe = wide ? {top: 10, bottom: 8, left: 8, right: 8} : {top: box('bar').bottom + 4, bottom: 12, left: 6, right: 6}; if (room.w !== s.width || room.h !== s.height) room.resize(s.width, s.height); return; } // at the stove the picture has the whole screen
 			const ask = this.asking ? box('say').height + 8 : 0, top = (wide ? 14 : box('bar').bottom + 6) + ask; room.safe = wide ? {top, bottom: 14, left: Math.max(0, Math.max(box('shelf').right < s.width / 2 ? box('shelf').right : 0, box('modes').right < s.width / 2 ? box('modes').right : 0)) + 8, right: Math.max(0, s.width - Math.min(box('shelf').left > s.width / 2 ? box('shelf').left : s.width, box('modes').left > s.width / 2 ? box('modes').left : s.width)) + 8} : {top, bottom: s.height - Math.min(box('shelf').top, box('modes').top) + 6, left: 8, right: 8};
 			if (room.w !== s.width || room.h !== s.height) room.resize(s.width, s.height); else room.snap = true;
 			if (was !== undefined && was !== wide) requestAnimationFrame(() => this.layout());
@@ -37,7 +41,7 @@
 		/* ---------- 3D pictures, a few per frame, made once ---------- */
 		pic(kind, id, size) {
 			const key = kind + ':' + id, img = el('img'); img.alt = ''; img.draggable = false; img.width = img.height = size || 88;
-			if (this.pics[key]) img.src = this.pics[key]; else { img.className = 'soon'; this.wait.push([key, kind, id, img]); this.g && this.g.wake && this.g.wake(); } return img;
+			if (this.pics[key]) img.src = this.pics[key]; else { img.className = 'soon'; this.want.set(img, [key, kind, id, img]); this.seen.observe(img); } return img;
 		}
 		snap(kind, id) {
 			const room = this.g.room; if (kind === 'food') { const o = YF.makeFood(id), url = room.shoot(o, 176, {up: 0.2}); YF.freeFood(o); return url; }
@@ -57,7 +61,7 @@
 			if (m === 'surprise' && this.g.surprise) this.g.stopSurprise(); if (!quiet) this.g.setMode(m === 'surprise' ? 'feed' : m); this.shelf();
 		}
 		tile(o) { // o: {pic, icon, label, name, cls, on(event), drag: food id}
-			const b = el('button', 'tile ' + (o.cls || '')); b.type = 'button'; b.setAttribute('aria-label', o.label); b.title = o.label; if (o.pics) { const p = el('span', 'pics n' + o.pics.length); o.pics.forEach((i) => p.append(i)); b.append(p); } if (o.icon) { const i = el('span', 'ico', icon(o.icon)); if (o.size) i.style.scale = o.size; b.append(i); } if (o.text) b.append(el('span', 'txt')), (b.lastChild.textContent = o.text); if (o.mark) b.append(el('span', 'mark', icon('check')));
+			const b = el('button', 'tile ' + (o.cls || '')); b.type = 'button'; b.setAttribute('aria-label', o.label); b.title = o.label; if (o.pics && o.pics.length) { const p = el('span', 'pics n' + o.pics.length); o.pics.forEach((i) => p.append(i)); b.append(p); } if (o.icon) { const i = el('span', 'ico', icon(o.icon)); if (o.size) i.style.scale = o.size; b.append(i); } if (o.text) b.append(el('span', 'txt')), (b.lastChild.textContent = o.text); if (o.won !== undefined) { const w = el('span', 'won'); for (let i = 0; i < 3; i++) w.append(el('span', i < o.won ? 'on' : '', icon('star'))); b.append(w); b.setAttribute('aria-label', o.label + ' ' + o.won + ' / 3'); } if (o.mark) b.append(el('span', 'mark', icon('check')));
 			if (o.drag) this.dragOut(b, o.drag, o.on); else b.addEventListener('click', () => { A.unlock(); o.on(); }); return b;
 		}
 		dragOut(b, id, tap) { // pulling a food out of the shelf towards him picks it up; along the shelf still scrolls
@@ -68,25 +72,37 @@
 			b.addEventListener('pointerup', (e) => end(e, false)); b.addEventListener('pointercancel', (e) => end(e, true)); b.addEventListener('lostpointercapture', (e) => end(e, true)); b.addEventListener('contextmenu', (e) => e.preventDefault());
 			b.addEventListener('click', (e) => { if (moved) { moved = false; return; } const r = b.getBoundingClientRect(); tap(this.g.room.unproject(r.left + r.width / 2, r.top + r.height / 2, 0.27, this.v).clone()); });
 		}
-		tabs(list, now, pick) { const t = $('tabs'); t.textContent = ''; t.hidden = !list.length; for (const [id, kind, pic, name] of list) { const b = el('button', 'tab'); b.type = 'button'; b.setAttribute('aria-pressed', id === now); b.setAttribute('aria-label', name); b.title = name; b.append(pic ? this.pic(kind, pic, 48) : el('span', 'ico', icon('star'))); b.addEventListener('click', () => { A.sfx('tap'); pick(id); }); t.append(b); } }
+		tabs(list, now, pick) { const t = $('tabs'); t.textContent = ''; t.hidden = !list.length; for (const [id, kind, pic, name] of list) { const b = el('button', 'tab'); b.type = 'button'; b.dataset.tab = id; b.setAttribute('aria-pressed', id === now); b.setAttribute('aria-label', name); b.title = name; b.append(pic ? this.pic(kind, pic, 48) : el('span', 'ico', icon(YF.ICONS[kind] ? kind : 'star'))); b.addEventListener('click', () => { A.sfx('tap'); pick(id); }); t.append(b); } }
 		shelf() {
-			const g = this.g, box = $('items'), m = this.mode, add = (o) => box.append(this.tile(o)); box.textContent = ''; box.dir = ''; box.scrollTo(0, 0); $('shelf').className = m; $('stop').hidden = !g.surprise;
+			const g = this.g, box = $('items'), m = this.mode, add = (o) => box.append(this.tile(o)); box.onscroll = null; box.textContent = ''; box.dir = ''; box.scrollTo(0, 0); $('shelf').className = m; $('stop').hidden = !g.surprise;
 			if (m === 'feed') {
 				this.tabs([['first', 'food', null, word('tryThis')], ...CATS.map(([c, f]) => [c, 'food', f, word(c)])], this.tab.feed, (id) => { this.tab.feed = id; this.shelf(); });
 				const eaten = g.save.foods, plain = YF.FOODS, now = this.tab.feed; let list = now === 'first' ? [...FIRST, ...plain.filter((f) => !FIRST.includes(f.id) && !YF.VARIANTS.includes(f.id)).sort((a, b) => (eaten[a.id] || 0) - (eaten[b.id] || 0)).filter((f, i, l) => l.findIndex((x) => x.cat === f.cat) > i - 3).slice(0, 13).map((f) => f.id)] : plain.filter((f) => f.cat === now).map((f) => f.id);
 				for (const id of list) add({pics: [this.pic('food', id)], label: YF.name(YF.FOOD[id]), drag: id, on: (from) => g.serve(id, from)});
 			} else if (m === 'dress') {
-				const rail = RAILS.find((r) => r[0] === this.tab.dress); this.tabs(RAILS.map(([id, p]) => [id, 'wear', p, word(id)]), rail[0], (id) => { this.tab.dress = id; this.shelf(); });
-				add({icon: 'undo', cls: 'soft', label: word('undo'), on: () => { if (!g.undoWear()) A.sfx('drop'); this.worn(); }}); add({icon: 'base', cls: 'soft', label: word('base'), on: () => { if (!g.baseWear()) A.sfx('drop'); this.worn(); }});
-				if (rail[0] === 'tops') YF.TINTS.forEach((c) => { const b = this.tile({label: word('tint'), cls: 'tint', on: () => { g.tint(c); this.worn(); }}); b.style.setProperty('--c', c); b.dataset.tint = c; box.append(b); });
-				for (const it of Object.values(YF.ITEMS)) if (rail[2].includes(it.slot)) { const b = this.tile({pics: [this.pic('wear', it.id)], label: YF.name(it), mark: true, on: () => { g.wear(it.id); this.worn(); }}); b.dataset.wear = it.id; box.append(b); }
-				this.worn();
+				// everything in one list; the pictures above it jump to their part
+				this.tabs([['all', 'grid', null, word('all')], ...RAILS.map(([id, p]) => [id, 'wear', p, word(id)])], this.tab.dress, (id) => this.toRail(id, true));
+				const pair = el('div', 'pair'); pair.append(this.tile({icon: 'undo', cls: 'soft', label: word('undo'), on: () => { if (!g.undoWear()) A.sfx('drop'); this.worn(); }}), this.tile({icon: 'base', cls: 'soft', label: word('base'), on: () => { if (!g.baseWear()) A.sfx('drop'); this.worn(); }})); box.append(pair);
+				for (const [rail, , slots] of RAILS) {
+					const h = el('h3', 'rail'); h.textContent = word(rail); h.dataset.rail = rail; box.append(h);
+					if (rail === 'tops') YF.TINTS.forEach((c) => { const b = this.tile({label: word('tint'), cls: 'tint', on: () => { g.tint(c); this.worn(); }}); b.style.setProperty('--c', c); b.dataset.tint = c; box.append(b); });
+					for (const it of Object.values(YF.ITEMS)) if (slots.includes(it.slot)) { const b = this.tile({pics: [this.pic('wear', it.id)], label: YF.name(it), mark: true, on: () => { g.wear(it.id); this.worn(); }}); b.dataset.wear = it.id; box.append(b); }
+				}
+				this.worn(); box.onscroll = () => { cancelAnimationFrame(this.spy); this.spy = requestAnimationFrame(() => this.railNow()); }; if (this.tab.dress !== 'all') this.toRail(this.tab.dress, false);
 			} else if (m === 'clean') {
 				this.tabs([]); if (g.f.stains.total) { this.cleanShown = false; add({icon: 'magic', cls: 'go', label: word('magic'), text: word('magic'), on: () => g.autoClean()}); for (const t of TOOLS) { const b = this.tile({icon: t, label: word(t), text: word(t), on: () => { A.sfx('cloth'); g.tool(t); this.toolOn(t); }}); b.dataset.tool = t; box.append(b); } this.toolOn(g.toolId); }
 				else { this.cleanShown = true; for (const id of MESSY) add({pics: [this.pic('food', id)], label: YF.name(YF.FOOD[id]), on: () => { this.setMode('feed'); g.serve(id); }}); }
-			} else { this.tabs([]); for (const s of YF.SURPRISES) add({cls: 'card', pics: s.pic.food ? s.pic.food.map((f) => this.pic('food', f, 80)) : s.pic.wear ? [this.pic('wear', s.pic.wear, 80)] : null, icon: s.pic.icon, label: YF.name(s), text: YF.name(s), on: () => { A.sfx('surprise'); YF.startSurprise(g, s.id); }}); }
+			} else { const now = this.tab.surprise; this.tabs([['cook', 'chef', null, word('cook')], ['games', 'bolt', null, word('games')], ['minds', 'trophy', null, word('minds')], ['gifts', 'surprise', null, word('gifts')]], now, (id) => { this.tab.surprise = id; this.shelf(); }); for (const s of YF.SURPRISES) if ((s.game || 'gifts') === now) add({cls: 'card' + (s.pic.shadow ? ' shade' : s.pic.bubble ? ' soapy' : ''), pics: this.picsOf(s.pic).map(([k, id]) => this.pic(k, id, 80)), icon: s.pic.icon, label: YF.name(s), text: YF.name(s), won: s.game && s.game !== 'cook' ? Math.min(3, g.save.album[s.id] || 0) : undefined, on: () => { A.sfx('surprise'); YF.startSurprise(g, s.id); }}); }
 		}
-		worn() { const on = Object.values(this.g.outfit.on); for (const b of $('items').children) if (b.dataset.wear) b.setAttribute('aria-pressed', on.includes(b.dataset.wear)); else if (b.dataset.tint) b.setAttribute('aria-pressed', !this.g.outfit.on.top && (this.g.save.tint || YF.TINTS[0]) === b.dataset.tint); }
+		toRail(id, glide) { // glides to one part of the clothes
+			const box = $('items'), behavior = glide && !this.g.room.calm ? 'smooth' : 'instant', h = box.querySelector('[data-rail="' + id + '"]'); this.gliding = performance.now() + (glide ? 900 : 100); this.railOn(id);
+			if (h) h.scrollIntoView({behavior, block: this.wide ? 'start' : 'nearest', inline: this.wide ? 'nearest' : 'start'}); else box.scrollTo({top: 0, left: 0, behavior});
+		}
+		railOn(id) { this.tab.dress = id; for (const b of $('tabs').children) { const on = b.dataset.tab === id; b.setAttribute('aria-pressed', on); if (on) b.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'}); } }
+		railNow() { // scrolled by hand: the picture above follows
+			if (this.mode !== 'dress' || performance.now() < this.gliding) return; const box = $('items'), a = box.getBoundingClientRect(), wide = this.wide, rtl = getComputedStyle(box).direction === 'rtl'; let now = 'all'; if (Math.abs(wide ? box.scrollTop : box.scrollLeft) > 12) for (const h of box.querySelectorAll('.rail')) { const r = h.getBoundingClientRect(); if ((wide ? r.top - a.top : rtl ? a.right - r.right : r.left - a.left) < 120) now = h.dataset.rail; } if (now !== this.tab.dress) this.railOn(now);
+		}
+		worn() { const on = Object.values(this.g.outfit.on); for (const b of $('items').querySelectorAll('.tile')) if (b.dataset.wear) b.setAttribute('aria-pressed', on.includes(b.dataset.wear)); else if (b.dataset.tint) b.setAttribute('aria-pressed', !this.g.outfit.on.top && (this.g.save.tint || YF.TINTS[0]) === b.dataset.tint); }
 		toolOn(t) { for (const b of $('items').children) if (b.dataset.tool) { b.setAttribute('aria-pressed', b.dataset.tool === t); b.classList.remove('point'); } }
 		hintTool(t) { for (const b of $('items').children) if (b.dataset.tool === t) b.classList.add('point'); }
 		cleanDone() { if (this.mode === 'clean' && !this.cleanShown) { this.shelf(); this.say('clean1'); } }
@@ -98,7 +114,7 @@
 		mark() { for (const b of document.querySelectorAll('#modes button')) b.setAttribute('aria-pressed', b.dataset.mode === this.mode); }
 		choose(list, cb, o) {
 			const box = $('items'); o = o || {}; $('shelf').className = 'choose'; $('stop').hidden = false; this.tabs([]); box.textContent = ''; box.dir = o.order || ''; this.choosing = list && {cb, ...o}; if (!list) return;
-			for (const c of list) { const go = (from) => { if (!this.choosing) return; A.sfx('tap'); cb(c.id, from); }, b = this.tile({cls: 'big', pics: c.food ? [this.pic('food', c.food, 104)] : null, icon: c.icon, size: c.size, label: c.label ? word(c.label) : c.food ? YF.name(YF.FOOD[c.food]) : String(c.id + 1), text: c.label && word(c.label), drag: o.drag && c.food, on: go}); b.dataset.id = c.id; box.append(b); }
+			for (const c of list) { const go = (from) => { if (!this.choosing) return; A.sfx('tap'); cb(c.id, from); }, b = this.tile({pics: c.food ? [this.pic('food', c.food, 104)] : c.wear ? [this.pic('wear', c.wear, 104)] : null, cls: 'big' + (c.num ? ' num' : ''), icon: c.icon, size: c.size, label: c.label ? word(c.label) : c.food ? YF.name(YF.FOOD[c.food]) : c.wear ? YF.name(YF.ITEMS[c.wear]) : String(c.num || c.id + 1), text: c.num ? (c.num).toLocaleString(YF.lang === 'en' ? 'en' : 'ar-EG') + '\n' + '●'.repeat(c.num) : c.label && word(c.label), drag: o.drag && c.food, on: go}); b.dataset.id = c.id; box.append(b); }
 		}
 		button(id) { return [...$('items').children].find((b) => b.dataset.id === String(id)); }
 		light(id) { const b = this.button(id); if (b) { b.classList.remove('lit'); void b.offsetWidth; b.classList.add('lit'); } }
@@ -108,12 +124,13 @@
 		say(k) { if (this.asking) return; if (this.g.surprise) { const h = $('hint'); h.textContent = word(k === 'bakery' ? 'bakery1' : k); h.hidden = false; return; } const s = $('say'); s.textContent = ''; s.append(document.createTextNode(word(k === 'bakery' ? 'bakery1' : k))); s.hidden = false; this.bubble = 3.2; }
 		ask(q, need) { // what he wants, as pictures
 			const s = $('say'); this.asking = !!q; requestAnimationFrame(() => this.layout()); if (!q) { s.hidden = true; return; } s.textContent = ''; this.bubble = 0; s.hidden = false; const one = CATS.find((c) => c[0] === q.key);
-			if (q.kind === 'exact' || q.kind === 'two') need.forEach((id) => s.append(this.pic('food', id, 76))); else if (one) s.append(this.pic('food', one[1], 76), document.createTextNode(word(q.key))); else if (q.key === 'sour' || q.key === 'choco') s.append(this.pic('food', q.key === 'sour' ? 'lemon' : 'choc', 76), document.createTextNode(word(q.key))); else s.append(el('span', 'ico', icon(q.key)), document.createTextNode(word(q.key)));
+			if (q.kind === 'wear') need.forEach((id) => s.append(this.pic('wear', id, 76))); else if (q.kind === 'exact' || q.kind === 'two') need.forEach((id) => s.append(this.pic('food', id, 76))); else if (one) s.append(this.pic('food', one[1], 76), document.createTextNode(word(q.key))); else if (q.key === 'sour' || q.key === 'choco') s.append(this.pic('food', q.key === 'sour' ? 'lemon' : 'choc', 76), document.createTextNode(word(q.key))); else s.append(el('span', 'ico', icon(q.key)), document.createTextNode(word(q.key)));
 			if (q.kind === 'exact') s.append(document.createTextNode(YF.name(YF.FOOD[need[0]])));
 		}
 
 		/* ---------- the album ---------- */
-		entries() { const combos = YF.COMBOS.filter((c) => c.id !== 'twotone'); return [...YF.SURPRISES.map((s) => ({id: s.id, name: YF.name(s), pics: (s.pic.food || []).map((f) => ['food', f]).concat(s.pic.wear ? [['wear', s.pic.wear]] : []), icon: s.pic.icon, play: () => { this.setMode('surprise'); YF.startSurprise(this.g, s.id); }})), {id: 'phone', name: word('phone'), pics: [['food', 'banana']], hint: word('phoneHint'), play: () => { this.setMode('feed'); this.g.combo({id: 'phone', act: 'phone', fx: 'notes'}); }}, ...combos.map((c) => ({id: c.id, name: YF.name(c), pics: [c.a, c.b].map((x) => (x[0] === '#' ? ['wear', x.slice(1)] : ['food', x])), play: () => { this.setMode('feed'); this.g.combo(c); }}))]; }
+		picsOf(p) { return (p.food || []).map((f) => ['food', f]).concat(p.wear ? [['wear', p.wear]] : []); }
+		entries() { const combos = YF.COMBOS.filter((c) => c.id !== 'twotone'); return [...YF.SURPRISES.map((s) => ({id: s.id, name: YF.name(s), pics: this.picsOf(s.pic), icon: s.pic.icon, play: () => { this.setMode('surprise'); YF.startSurprise(this.g, s.id); }})), {id: 'phone', name: word('phone'), pics: [['food', 'banana']], hint: word('phoneHint'), play: () => { this.setMode('feed'); this.g.combo({id: 'phone', act: 'phone', fx: 'notes'}); }}, ...combos.map((c) => ({id: c.id, name: YF.name(c), pics: [c.a, c.b].map((x) => (x[0] === '#' ? ['wear', x.slice(1)] : ['food', x])), play: () => { this.setMode('feed'); this.g.combo(c); }}))]; }
 		openAlbum() {
 			const box = $('pages'), have = this.g.save.album; box.textContent = ''; const all = this.entries(); $('count').textContent = all.filter((e) => have[e.id]).length + ' / ' + all.length;
 			for (const e of all) { const got = !!have[e.id], b = this.tile({cls: 'card' + (got ? '' : ' locked'), pics: e.pics.length ? e.pics.map(([k, id]) => this.pic(k, id, 72)) : null, icon: e.icon, label: got ? e.name : word('tryThis') + ': ' + e.name, text: e.name, on: () => { $('album').close(); A.sfx('surprise'); if (got || YF.SURPRISES.some((s) => s.id === e.id)) e.play(); else this.recipe(e); }}); box.append(b); }

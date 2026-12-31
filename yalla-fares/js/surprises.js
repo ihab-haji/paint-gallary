@@ -23,6 +23,8 @@
 	const wear = (g, id) => { if (g.outfit.on[YF.ITEMS[id].slot] !== id) { g.outfit.wear(id); g.dressUp(); g.tailor.kick = 0.7; A.sfx('cloth'); } };
 	const paperBird = (k) => { k.plate('#fffaf0', [0, 0, 0], [[-0.02, 0], [0.026, 0.004], [0.006, 0.02]], 0.004, {k: 'dots', f: '#f2d9b0', bevel: 0.001}); for (const s of [-1, 1]) k.plate('#fff1d6', [0, 0.008, s * 0.006], [[-0.012, 0], [0.012, 0], [-0.008, 0.034]], 0.002, {a: [s * 0.55, 0, 0], bevel: 0.0006}); k.plate('#f2a03d', [0.03, 0.006, 0], [[-0.004, -0.003], [0.009, 0], [-0.004, 0.004]], 0.004, {bevel: 0.0006}); k.ball('#241a14', [0.018, 0.0085, 0.005], 0.002, {r: 0.2}); };
 
+	const lemonFace = (k, c) => { k.ball(c || '#f7d02c', [0, 0, 0], [0.034, 0.028, 0.028], {k: 'citrus', r: 0.4, warp: (q) => { const a = abs(q.x); if (a > 0.75) { q.y *= 0.7; q.z *= 0.7; } }}); for (const q of [-1, 1]) { k.ball('#ffffff', [q * 0.0095, 0.006, 0.0245], [0.0068, 0.0082, 0.005], {r: 0.2}); k.ball('#241a14', [q * 0.0095, 0.005, 0.0288], 0.0036, {r: 0.1}); k.ball('#ff9f7a', [q * 0.019, -0.005, 0.0195], [0.005, 0.0033, 0.002]); } k.tube('#8a5a12', [[-0.004, -0.006, 0.0272], [0, -0.0075, 0.0278], [0.004, -0.006, 0.0272]], 0.0011, {n: 6}); };
+
 	const SHOWS = {
 		/* 1. a two-coloured moustache; wipe one half and he goes to look at the other half in a spoon */
 		moustache(s) {
@@ -65,7 +67,7 @@
 		},
 		/* 4. the lemon that peeks. The second time he knows it, and his mouth goes sour before it touches him */
 		shylemon(s) {
-			const {g, f, ui} = s, lemon = s.kit((k) => { k.ball('#f7d02c', [0, 0, 0], [0.034, 0.028, 0.028], {k: 'citrus', r: 0.4, warp: (q) => { const a = abs(q.x); if (a > 0.75) { q.y *= 0.7; q.z *= 0.7; } }}); for (const q of [-1, 1]) { k.ball('#ffffff', [q * 0.0095, 0.006, 0.0245], [0.0068, 0.0082, 0.005], {r: 0.2}); k.ball('#241a14', [q * 0.0095, 0.005, 0.0288], 0.0036, {r: 0.1}); k.ball('#ff9f7a', [q * 0.019, -0.005, 0.0195], [0.005, 0.0033, 0.002]); } k.tube('#8a5a12', [[-0.004, -0.006, 0.0272], [0, -0.0075, 0.0278], [0.004, -0.006, 0.0272]], 0.0011, {n: 6}); }, V());
+			const {g, f, ui} = s, lemon = s.kit((k) => lemonFace(k), V());
 			const at = (up) => { const t = s.room.trayTop; return V(t.x - 0.07, t.y - 0.07 + up * 0.105, t.z + 0.05); }; let up = 0, want = 0, seen = 0, tap = null; s.tick = (dt) => { if (s.free) return; up += (want - up) * min(1, dt * 7); lemon.position.copy(at(up)); lemon.rotation.z = sin(g.t * 3) * 0.12 * up; };
 			const hide = () => { want = 0; A.sfx('whoosh'); }, peek = () => { want = 1; seen++; A.sfx('pop'); };
 			s.down = () => { if (want && tap) { const t = tap; tap = null; t(); } return true; };
@@ -162,6 +164,7 @@
 		s.run([s.act('nod'), s.call(deal)]);
 	}
 
+	Object.assign(YF, {SHOWS, lemonFace, follow});
 	// the list for the picture buttons: id, Arabic, English, the picture
 	YF.SURPRISES = [
 		['challenge', 'ماذا يريد فارس؟', 'What does Fares want?', {icon: 'think'}], ['moustache', 'الشارب الهارب', 'The runaway moustache', {food: ['milk', 'choc']}], ['telescope', 'منظار الدونات', 'Doughnut telescope', {food: ['donut']}], ['bakery', 'مخبز القبعة', 'The hat bakery', {wear: 'chef'}], ['shylemon', 'الليمونة الخجولة', 'The shy lemon', {food: ['lemon']}],

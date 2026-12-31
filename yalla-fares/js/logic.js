@@ -51,7 +51,7 @@
 	}
 
 	/* ---------- the wardrobe ---------- */
-	const SLOTS = ['hat', 'face', 'neck', 'top', 'bottom', 'outer', 'shoes', 'hand', 'back'];
+	const SLOTS = ['hat', 'face', 'neck', 'top', 'bottom', 'outer', 'shoes', 'hand', 'back', 'suit'];
 	class Outfit {
 		constructor(items) { this.items = items; this.on = {}; this.past = []; }
 		// what cannot be worn together with this item: the same slot, and slots it says it covers (both ways round)
