@@ -3,3 +3,9 @@
 # real photos of the children: build references only, the repo is public
 kitty-chase/img/ref/*photo*
 __pycache__/
+
+# Fares's private avatar: family material, never in the public repo
+FaresWeb/
+FaresMatch/
+Fares*.glb
+yalla-fares/private/

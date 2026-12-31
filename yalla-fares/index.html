@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<meta name="robots" content="noindex, nofollow">
+	<meta name="theme-color" content="#fbeccd">
+	<title>يلا يا فارس!</title>
+	<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><circle cx=%2216%22 cy=%2216%22 r=%229%22 fill=%22none%22 stroke=%22%23c24e16%22 stroke-width=%229%22/></svg>">
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@500;700;800&family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet" referrerpolicy="no-referrer">
+	<link rel="stylesheet" href="yf.css">
+</head>
+<body>
+	<canvas id="stage" aria-label="Fares"></canvas>
+
+	<header id="bar">
+		<a class="round" id="home" href="../index.html" data-i="home" data-l="home"></a>
+		<button class="round" id="menuBtn" type="button" data-i="menu" data-l="menu"></button>
+		<div id="stars" role="img" hidden></div>
+		<button class="round" id="dance" type="button" data-i="dance" data-l="dance"></button>
+		<button class="round" id="albumBtn" type="button" data-i="album" data-l="album"></button>
+	</header>
+	<div id="say" role="status" hidden></div>
+
+	<nav id="modes">
+		<button type="button" data-mode="feed"><span class="ico" data-i="feed"></span><span data-w="feed"></span></button>
+		<button type="button" data-mode="dress"><span class="ico" data-i="dress"></span><span data-w="dress"></span></button>
+		<button type="button" data-mode="clean"><span class="ico" data-i="clean"></span><span data-w="clean"></span></button>
+		<button type="button" data-mode="surprise"><span class="ico" data-i="surprise"></span><span data-w="surprise"></span></button>
+	</nav>
+	<section id="shelf">
+		<div id="tabs"></div>
+		<p id="hint" role="status" hidden></p>
+		<div id="items"></div>
+		<button id="stop" type="button" hidden><span class="ico" data-i="close"></span><span data-w="stop"></span></button>
+	</section>
+
+	<dialog id="album" aria-labelledby="albumT">
+		<header><h2 id="albumT" data-w="album"></h2><span id="count"></span><button class="round x" type="button" data-i="close" data-l="close"></button></header>
+		<div id="pages"></div>
+	</dialog>
+	<dialog id="settings" aria-labelledby="setT">
+		<header><h2 id="setT" data-w="settings"></h2><button class="round x" type="button" data-i="close" data-l="close"></button></header>
+		<label><span data-w="music"></span><input id="music" type="range" min="0" max="1" step="0.05"></label>
+		<label><span data-w="sounds"></span><input id="sfx" type="range" min="0" max="1" step="0.05"></label>
+		<label><span data-w="quiet"></span><input id="quiet" type="checkbox"></label>
+		<label><span data-w="calm"></span><input id="calm" type="checkbox"></label>
+		<label><span data-w="gfx"></span><select id="gfx"><option value="auto" data-w="auto"></option><option value="high" data-w="high"></option><option value="mid" data-w="mid"></option><option value="low" data-w="low"></option></select></label>
+		<label><span data-w="lang"></span><select id="lang"><option value="ar">العربية</option><option value="en">English</option></select></label>
+		<button id="reset" type="button" data-w="reset"></button>
+		<p data-w="resetNote"></p>
+	</dialog>
+
+	<main id="start">
+		<h1 data-w="title"></h1>
+		<p id="loading" data-w="loading" role="status"></p>
+		<button id="go" type="button" data-w="start" hidden></button>
+	</main>
+
+	<script src="../assets/vendor/three.min.js"></script>
+	<script src="../kitty-chase/vendor/three-addons.js"></script>
+	<!-- private family file: git-ignored, never published. Without it the page only shows a note -->
+	<script src="private/fares.v1.js"></script>
+	<script src="js/stuff.js"></script>
+	<script src="js/acts.js"></script>
+	<script src="js/fares.js"></script>
+	<script src="js/foods.js"></script>
+	<script src="js/wear.js"></script>
+	<script src="js/logic.js"></script>
+	<script src="js/audio.js"></script>
+	<script src="js/room.js"></script>
+	<script src="js/words.js"></script>
+	<script src="js/game.js"></script>
+	<script src="js/surprises.js"></script>
+	<script src="js/ui.js"></script>
+	<script src="js/main.js"></script>
+</body>
+</html>

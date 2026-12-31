@@ -26,6 +26,8 @@
 	const MAGIC_SIZES = [22, 34, 50, 72]; // the 4 size buttons, used by the magic brush
 	const BOARD_FILE = 'magic-board';
 	const SECTIONS = [
+		// stars a private family model that only exists on this computer, so the public website never shows this card
+		...(['', 'localhost', '127.0.0.1'].includes(location.hostname) ? [{id: 'fares', cover: 'yalla-fares/private/cover.png', icon: '🍩'}] : []),
 		{id: 'chase', cover: 'assets/chase.webp', icon: '🐱'},
 		{id: 'cupball', cover: 'assets/cupball.svg', icon: '🎩'},
 		{id: 'memory', cover: 'assets/memory.svg', icon: '🐾'},
@@ -70,6 +72,8 @@
 			sec_memory_sub: 'Find the matching pairs and win prizes',
 			sec_monkey: 'Monkey Mischief',
 			sec_monkey_sub: 'Grab bananas, steal and slip your friends: up to 4 players',
+			sec_fares: 'Yalla Fares!',
+			sec_fares_sub: 'Feed him, dress him, wash him, surprise him',
 			sec_chase: 'Kitty Chase',
 			sec_chase_sub: 'Run with Laith and Faris to catch the kitty in 3D',
 			sec_freeze: 'Freeze Dash',
@@ -135,6 +139,8 @@
 			sec_memory_sub: 'جِد الصور المتشابهة واربح الجوائز',
 			sec_monkey: 'قرود مشاغبة',
 			sec_monkey_sub: 'اجمع الموز واخطفه وازلِق أصحابك: حتى ٤ لاعبين',
+			sec_fares: 'يلا يا فارس!',
+			sec_fares_sub: 'أكّله ولبّسه ونظّفه وفاجئه',
 			sec_chase: 'مطاردة القطة',
 			sec_chase_sub: 'اركض مع ليث وفارس لتمسك القطة',
 			sec_freeze: 'قف وانطلق',
@@ -448,7 +454,7 @@
 			play.style.animationDelay = `${1200 + i * 600}ms`;
 			cover.appendChild(play);
 
-			if (section.id === 'cupball' || section.id === 'monkey' || section.id === 'water' || section.id === 'balloon' || section.id === 'freeze' || section.id === 'bricks' || section.id === 'chase') {
+			if (section.id === 'cupball' || section.id === 'monkey' || section.id === 'water' || section.id === 'balloon' || section.id === 'freeze' || section.id === 'bricks' || section.id === 'chase' || section.id === 'fares') {
 				const badge = document.createElement('span');
 				badge.className = 'section-count letters-new';
 				badge.textContent = `✨ ${t('newBadge')}`;
@@ -482,7 +488,7 @@
 				cover.appendChild(badge);
 			}
 
-			const count = ['board', 'cupball', 'memory', 'monkey', 'water', 'balloon', 'freeze', 'bricks', 'chase', 'puzzle'].includes(section.id) ? 0 : itemsOf({section: section.id}).length;
+			const count = ['board', 'cupball', 'memory', 'monkey', 'water', 'balloon', 'freeze', 'bricks', 'chase', 'fares', 'puzzle'].includes(section.id) ? 0 : itemsOf({section: section.id}).length;
 			if (count > 0) {
 				const bubble = document.createElement('span');
 				bubble.className = 'section-count';
@@ -529,6 +535,13 @@
 			// the balloon passing party game (Phaser) is its own page
 			beep({freq: 560, type: 'triangle'});
 			location.href = 'balloon-panic/index.html';
+
+			return;
+		}
+		if (id === 'fares') {
+			// the feed / dress / wash game is its own page; its model is private and stays on this computer
+			beep({freq: 560, type: 'triangle'});
+			location.href = 'yalla-fares/index.html';
 
 			return;
 		}
