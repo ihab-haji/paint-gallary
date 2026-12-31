@@ -146,7 +146,7 @@
 			for (let i = 0; i < food.bites; i++) {
 				out.push({s: 'anticipate', d: () => (i ? 0.2 : 0.27), on: () => { from.copy(g.position); this.close = 1; f.eatLock = 1; }, tick: (k) => { const e = ease(k); contact(i); to.z += 0.035 * (1 - e); g.position.lerpVectors(from, to, e); this.grow(g, 1); x[I.JawOpen] = wide * out3(k); x[I.Smile] = 0; x[I.BrowUp] = 0.4 * e; f.leanWant.set(0.05 * e, 0, 0); f.look(0, 0.7, 16); }});
 				out.push({s: 'bite', d: 0.09, tick: (k) => { g.position.copy(contact(i)); x[I.JawOpen] = wide * (1 - 0.5 * k); }, off: () => this.contact(g, i)});
-				out.push({s: 'bite', d: 0.12, on: () => from.copy(g.position), tick: (k) => { x[I.JawOpen] = wide * 0.5 * (1 - k); if (this.food === g) g.position.lerpVectors(from, v1.set(-0.06, M.y - 0.135, 0.225), ease(k)); if (u.gone) g.scale.setScalar(Math.max(1e-4, food.size * (1 - k))); f.look(0, 0.35, 8); }});
+				out.push({s: 'bite', d: 0.12, on: () => from.copy(g.position), tick: (k) => { x[I.JawOpen] = wide * 0.5 * (1 - k); if (this.food === g) g.position.lerpVectors(from, v1.set(-0.06, M.y - (u.low || 0.135), 0.225), ease(k)); if (u.gone) g.scale.setScalar(Math.max(1e-4, food.size * (1 - k))); f.look(0, 0.35, 8); }});
 				if (food.chews) out.push(this.chew(food, i, i < food.bites - 1 ? Math.min(2, food.chews) : food.chews));
 			}
 			return out;

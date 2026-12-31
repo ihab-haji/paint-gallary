@@ -17,6 +17,11 @@ Feed him, dress him, wash him, surprise him. Arabic first, English in the grown-
 | `js/audio.js` | the music and all sounds, made in code |
 | `js/game.js` | eating, dragging, wiping, dressing |
 | `js/surprises.js`, `js/challenges.js` | the surprises, and the challenges (harder after every win, up to three stars) |
+| `js/cook/open.js` | opens a cooking station; its files load the first time it is used |
+| `js/cook/desk.js`, `js/cook/dough.js` | the worktop (fingers, carrying, pouring, tray, hints) and the dough |
+| `js/cook/bread.js`, `kinds.js`, `prep.js`, `tops.js`, `slices.js` | bakery and pizza: the oven, 14 breads made their own way, washing and slicing, toppings, cutting |
+| `js/cook/blend.js`, `js/cook/scoop.js` | smoothies and ice cream |
+| `js/cook/book.js`, `chef.js`, `gags.js` | undo and saved recipes, Little Chef goals, funny moments |
 | `js/ui.js`, `js/words.js`, `js/main.js` | buttons, shelves, album, menu, words, start |
 
 New food: one row in `foods.js` (data) and one model beside it. New clothes: one row in `ROWS` and one maker in `MAKE` in `wear.js`. The tests say what is missing.

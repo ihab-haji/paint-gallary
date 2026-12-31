@@ -11,7 +11,7 @@
 		constructor() {
 			// a picture is only drawn once it is nearly on the screen: a long list costs nothing until it is scrolled
 			this.want = new WeakMap(); this.seen = new IntersectionObserver((l) => { for (const e of l) if (e.isIntersecting) { this.seen.unobserve(e.target); const w = this.want.get(e.target); if (w) { this.wait.push(w); if (this.g) this.g.wake(); } } }, {rootMargin: '120px', scrollMargin: '160px'});
-			this.pics = {}; this.wait = []; this.mode = 'feed'; this.tab = {feed: 'first', dress: 'all', surprise: 'cook'}; this.v = new T.Vector3(); this.bubble = 0; }
+			this.pics = {}; this.wait = []; this.mode = 'feed'; this.tab = {feed: 'first', dress: 'all', surprise: 'games'}; this.v = new T.Vector3(); this.bubble = 0; }
 		bind(game) {
 			this.g = game; const on = (id, fn) => $(id).addEventListener('click', fn);
 			for (const b of document.querySelectorAll('#modes button')) b.addEventListener('click', () => { A.unlock(); A.sfx('tap'); this.setMode(b.dataset.mode); });
@@ -56,9 +56,9 @@
 
 		/* ---------- shelves ---------- */
 		setMode(m, quiet) {
-			if (this.g.surprise && m !== 'surprise') this.g.stopSurprise(); this.mode = m; this.choosing = null;
+			if (this.g.surprise) this.g.stopSurprise(); this.mode = m; this.choosing = null;
 			this.mark();
-			if (m === 'surprise' && this.g.surprise) this.g.stopSurprise(); if (!quiet) this.g.setMode(m === 'surprise' ? 'feed' : m); this.shelf();
+			if (!quiet) this.g.setMode(m === 'surprise' || m === 'cook' ? 'feed' : m); this.shelf();
 		}
 		tile(o) { // o: {pic, icon, label, name, cls, on(event), drag: food id}
 			const b = el('button', 'tile ' + (o.cls || '')); b.type = 'button'; b.setAttribute('aria-label', o.label); b.title = o.label; if (o.pics && o.pics.length) { const p = el('span', 'pics n' + o.pics.length); o.pics.forEach((i) => p.append(i)); b.append(p); } if (o.icon) { const i = el('span', 'ico', icon(o.icon)); if (o.size) i.style.scale = o.size; b.append(i); } if (o.text) b.append(el('span', 'txt')), (b.lastChild.textContent = o.text); if (o.won !== undefined) { const w = el('span', 'won'); for (let i = 0; i < 3; i++) w.append(el('span', i < o.won ? 'on' : '', icon('star'))); b.append(w); b.setAttribute('aria-label', o.label + ' ' + o.won + ' / 3'); } if (o.mark) b.append(el('span', 'mark', icon('check')));
@@ -74,7 +74,7 @@
 		}
 		tabs(list, now, pick) { const t = $('tabs'); t.textContent = ''; t.hidden = !list.length; for (const [id, kind, pic, name] of list) { const b = el('button', 'tab'); b.type = 'button'; b.dataset.tab = id; b.setAttribute('aria-pressed', id === now); b.setAttribute('aria-label', name); b.title = name; b.append(pic ? this.pic(kind, pic, 48) : el('span', 'ico', icon(YF.ICONS[kind] ? kind : 'star'))); b.addEventListener('click', () => { A.sfx('tap'); pick(id); }); t.append(b); } }
 		shelf() {
-			const g = this.g, box = $('items'), m = this.mode, add = (o) => box.append(this.tile(o)); box.onscroll = null; box.textContent = ''; box.dir = ''; box.scrollTo(0, 0); $('shelf').className = m; $('stop').hidden = !g.surprise;
+			const g = this.g, box = $('items'), m = this.mode, add = (o) => box.append(this.tile(o)); box.onscroll = null; box.textContent = ''; box.dir = ''; box.scrollTo(0, 0); $('shelf').className = m === 'cook' ? 'surprise' : m; $('stop').hidden = !g.surprise;
 			if (m === 'feed') {
 				this.tabs([['first', 'food', null, word('tryThis')], ...CATS.map(([c, f]) => [c, 'food', f, word(c)])], this.tab.feed, (id) => { this.tab.feed = id; this.shelf(); });
 				const eaten = g.save.foods, plain = YF.FOODS, now = this.tab.feed; let list = now === 'first' ? [...FIRST, ...plain.filter((f) => !FIRST.includes(f.id) && !YF.VARIANTS.includes(f.id)).sort((a, b) => (eaten[a.id] || 0) - (eaten[b.id] || 0)).filter((f, i, l) => l.findIndex((x) => x.cat === f.cat) > i - 3).slice(0, 13).map((f) => f.id)] : plain.filter((f) => f.cat === now).map((f) => f.id);
@@ -92,7 +92,7 @@
 			} else if (m === 'clean') {
 				this.tabs([]); if (g.f.stains.total) { this.cleanShown = false; add({icon: 'magic', cls: 'go', label: word('magic'), text: word('magic'), on: () => g.autoClean()}); for (const t of TOOLS) { const b = this.tile({icon: t, label: word(t), text: word(t), on: () => { A.sfx('cloth'); g.tool(t); this.toolOn(t); }}); b.dataset.tool = t; box.append(b); } this.toolOn(g.toolId); }
 				else { this.cleanShown = true; for (const id of MESSY) add({pics: [this.pic('food', id)], label: YF.name(YF.FOOD[id]), on: () => { this.setMode('feed'); g.serve(id); }}); }
-			} else { const now = this.tab.surprise; this.tabs([['cook', 'chef', null, word('cook')], ['games', 'bolt', null, word('games')], ['minds', 'trophy', null, word('minds')], ['gifts', 'surprise', null, word('gifts')]], now, (id) => { this.tab.surprise = id; this.shelf(); }); for (const s of YF.SURPRISES) if ((s.game || 'gifts') === now) add({cls: 'card' + (s.pic.shadow ? ' shade' : s.pic.bubble ? ' soapy' : ''), pics: this.picsOf(s.pic).map(([k, id]) => this.pic(k, id, 80)), icon: s.pic.icon, label: YF.name(s), text: YF.name(s), won: s.game && s.game !== 'cook' ? Math.min(3, g.save.album[s.id] || 0) : undefined, on: () => { A.sfx('surprise'); YF.startSurprise(g, s.id); }}); }
+			} else { const now = m === 'cook' ? m : this.tab.surprise; this.tabs(m === 'cook' ? [] : [['games', 'bolt', null, word('games')], ['minds', 'trophy', null, word('minds')], ['gifts', 'surprise', null, word('gifts')]], now, (id) => { this.tab.surprise = id; this.shelf(); }); if (m === 'cook') add({cls: 'card', icon: 'trophy', label: word('littleChef'), text: word('littleChef'), on: () => { A.sfx('tap'); YF.openChef(g); }}); for (const s of YF.SURPRISES) if ((s.game || 'gifts') === now) add({cls: 'card' + (s.pic.shadow ? ' shade' : s.pic.bubble ? ' soapy' : ''), pics: this.picsOf(s.pic).map(([k, id]) => this.pic(k, id, 80)), icon: s.pic.icon, label: YF.name(s), text: YF.name(s), won: s.game && s.game !== 'cook' ? Math.min(3, g.save.album[s.id] || 0) : undefined, on: () => { A.sfx('surprise'); YF.startSurprise(g, s.id); }}); if (m === 'cook' && YF.hasRecipes()) add({cls: 'card', icon: 'album', label: word('recipes'), text: word('recipes'), on: () => { A.sfx('tap'); YF.openBook(g); }}); }
 		}
 		toRail(id, glide) { // glides to one part of the clothes
 			const box = $('items'), behavior = glide && !this.g.room.calm ? 'smooth' : 'instant', h = box.querySelector('[data-rail="' + id + '"]'); this.gliding = performance.now() + (glide ? 900 : 100); this.railOn(id);
@@ -109,8 +109,9 @@
 		ate() { /* the shelf stays as it is: nothing jumps under a small finger */ }
 
 		/* ---------- surprises: big choices instead of the shelf ---------- */
-		surpriseOn() { this.back = this.mode === 'surprise' ? 'surprise' : 'feed'; this.mode = 'surprise'; this.mark(); this.choose(null); }
-		surpriseOver() { this.choosing = null; $('hint').hidden = true; this.ask(null); this.stars(0, 0); $('say').hidden = true; $('stop').hidden = true; if (this.mode === 'surprise') { this.mode = this.back; this.mark(); this.shelf(); } }
+		surpriseOn(id) { this.back = this.mode === 'surprise' || this.mode === 'cook' ? this.mode : 'feed'; this.mode = this.home(id); this.mark(); this.choose(null); }
+		home(id) { const s = YF.SURPRISES.find((x) => x.id === id); return s && s.game === 'cook' ? 'cook' : 'surprise'; } // the button a surprise lives under
+		surpriseOver() { this.choosing = null; $('hint').hidden = true; this.ask(null); this.stars(0, 0); $('say').hidden = true; $('stop').hidden = true; if (this.mode === 'surprise' || this.mode === 'cook') { this.mode = this.back; this.mark(); this.shelf(); } }
 		mark() { for (const b of document.querySelectorAll('#modes button')) b.setAttribute('aria-pressed', b.dataset.mode === this.mode); }
 		choose(list, cb, o) {
 			const box = $('items'); o = o || {}; $('shelf').className = 'choose'; $('stop').hidden = false; this.tabs([]); box.textContent = ''; box.dir = o.order || ''; this.choosing = list && {cb, ...o}; if (!list) return;
@@ -130,7 +131,7 @@
 
 		/* ---------- the album ---------- */
 		picsOf(p) { return (p.food || []).map((f) => ['food', f]).concat(p.wear ? [['wear', p.wear]] : []); }
-		entries() { const combos = YF.COMBOS.filter((c) => c.id !== 'twotone'); return [...YF.SURPRISES.map((s) => ({id: s.id, name: YF.name(s), pics: this.picsOf(s.pic), icon: s.pic.icon, play: () => { this.setMode('surprise'); YF.startSurprise(this.g, s.id); }})), {id: 'phone', name: word('phone'), pics: [['food', 'banana']], hint: word('phoneHint'), play: () => { this.setMode('feed'); this.g.combo({id: 'phone', act: 'phone', fx: 'notes'}); }}, ...combos.map((c) => ({id: c.id, name: YF.name(c), pics: [c.a, c.b].map((x) => (x[0] === '#' ? ['wear', x.slice(1)] : ['food', x])), play: () => { this.setMode('feed'); this.g.combo(c); }}))]; }
+		entries() { const combos = YF.COMBOS.filter((c) => c.id !== 'twotone'); return [...YF.SURPRISES.map((s) => ({id: s.id, name: YF.name(s), pics: this.picsOf(s.pic), icon: s.pic.icon, play: () => { this.setMode(this.home(s.id)); YF.startSurprise(this.g, s.id); }})), {id: 'phone', name: word('phone'), pics: [['food', 'banana']], hint: word('phoneHint'), play: () => { this.setMode('feed'); this.g.combo({id: 'phone', act: 'phone', fx: 'notes'}); }}, ...combos.map((c) => ({id: c.id, name: YF.name(c), pics: [c.a, c.b].map((x) => (x[0] === '#' ? ['wear', x.slice(1)] : ['food', x])), play: () => { this.setMode('feed'); this.g.combo(c); }}))]; }
 		openAlbum() {
 			const box = $('pages'), have = this.g.save.album; box.textContent = ''; const all = this.entries(); $('count').textContent = all.filter((e) => have[e.id]).length + ' / ' + all.length;
 			for (const e of all) { const got = !!have[e.id], b = this.tile({cls: 'card' + (got ? '' : ' locked'), pics: e.pics.length ? e.pics.map(([k, id]) => this.pic(k, id, 72)) : null, icon: e.icon, label: got ? e.name : word('tryThis') + ': ' + e.name, text: e.name, on: () => { $('album').close(); A.sfx('surprise'); if (got || YF.SURPRISES.some((s) => s.id === e.id)) e.play(); else this.recipe(e); }}); box.append(b); }
@@ -150,7 +151,7 @@
 			const music = $('music'), sfx = $('sfx'), quiet = $('quiet'), calm = $('calm'), gfx = $('gfx'), lang = $('lang'); music.value = s.music; sfx.value = s.sfx; quiet.checked = s.muted; calm.checked = s.calm; gfx.value = s.gfx; lang.value = s.lang;
 			music.addEventListener('input', () => { s.music = +music.value; set(); }); sfx.addEventListener('input', () => { s.sfx = +sfx.value; set(); }); sfx.addEventListener('change', () => A.sfx('pop')); quiet.addEventListener('change', () => { s.muted = quiet.checked; set(); });
 			calm.addEventListener('change', () => { s.calm = calm.checked; g.store(); g.room.calm = g.f.still = s.calm || matchMedia('(prefers-reduced-motion: reduce)').matches; }); gfx.addEventListener('change', () => { s.gfx = gfx.value; g.store(); g.room.tier(g.tierName(g.touch)); this.layout(); }); lang.addEventListener('change', () => { s.lang = lang.value; g.store(); this.lang(); });
-			$('reset').addEventListener('click', () => { g.reset(); this.setMode('feed', true); $('settings').close(); });
+			$('reset').addEventListener('click', () => { try { localStorage.removeItem(YF.RECIPES); } catch (e) { /* nothing was kept */ } g.reset(); this.setMode('feed', true); $('settings').close(); });
 		}
 		openMenu() { $('settings').showModal(); }
 	}

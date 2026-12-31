@@ -24,7 +24,7 @@ svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColo
 #stars .on { color: #a86400; } #stars .on svg { fill: #ffc93c; }
 
 #modes, #shelf { position: fixed; z-index: 2; background: var(--cream); box-shadow: var(--shadow); }
-#modes { inset-inline: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 6px 10px max(8px, env(safe-area-inset-bottom)); box-shadow: none; }
+#modes { inset-inline: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding: 6px 10px max(8px, env(safe-area-inset-bottom)); box-shadow: none; }
 #modes button { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 68px; border-radius: 22px; transition: background-color .2s, color .2s, scale .16s cubic-bezier(.2, .9, .3, 1); }
 #modes .ico { width: 32px; height: 32px; }
 #modes [aria-pressed=true] { background: var(--go); color: #fff; }
@@ -64,7 +64,7 @@ svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColo
 #items .pair .tile { width: 60px; height: 44px; border-radius: 16px; } .pair .ico { width: 28px; height: 28px; }
 .rail { flex: none; align-self: center; width: 4px; height: 60px; margin: 0; border-radius: 4px; background: var(--edge); font-size: 0; scroll-margin-inline-start: 84px; }
 
-@media (max-width: 460px) { #stars { padding: 7px 8px; gap: 1px; } #stars span { width: 18px; height: 18px; } }
+@media (max-width: 460px) { #modes { line-height: 1.1; } html[lang=en] #modes { font-size: 14px; } #modes .ico { width: 28px; height: 28px; } #stars { padding: 7px 8px; gap: 1px; } #stars span { width: 18px; height: 18px; } }
 
 /* landscape: he keeps the whole height; buttons stand on one side, things on the other */
 .wide #modes { inset-inline: 0 auto; top: 86px; bottom: 0; width: 104px; grid-template-columns: none; grid-auto-rows: minmax(64px, 104px); align-content: center; background: none; padding: 0 12px max(12px, env(safe-area-inset-bottom)); margin-inline-start: env(safe-area-inset-left); gap: 10px; }
@@ -78,7 +78,7 @@ svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColo
 .wide .pair { grid-column: 1 / -1; top: 0; grid-template-columns: 1fr 1fr; margin: 0 -12px; padding: 2px 12px 8px; } .wide #items .pair .tile { width: 100%; height: 56px; }
 .wide .rail { grid-column: 1 / -1; width: auto; height: auto; margin: 6px 4px 0; background: none; font-size: 18px; font-weight: 800; scroll-margin-top: 68px; }
 .wide #say { top: 14px; }
-@media (max-height: 520px) { .round { width: 48px; height: 48px; padding: 12px; } .wide #modes { top: 66px; grid-auto-rows: minmax(54px, 84px); gap: 5px; width: 92px; font-size: 14px; } .wide #modes button { min-height: 0; } .wide #modes .ico { width: 26px; height: 26px; } .wide #shelf { top: 66px; } .wide .tab { height: 44px; flex: 0 0 46px; } .wide #tabs { flex-wrap: nowrap; } .tab img { width: 34px; height: 34px; } }
+@media (max-height: 520px) { .round { width: 48px; height: 48px; padding: 12px; } .wide #modes { top: 66px; grid-auto-rows: minmax(46px, 84px); gap: 5px; width: 92px; font-size: 14px; } .wide #modes button { min-height: 0; gap: 0; line-height: 1.1; white-space: nowrap; } html[lang=en] .wide #modes { font-size: 12px; } .wide #modes .ico { width: 26px; height: 26px; } .wide #shelf { top: 66px; } .wide .tab { height: 44px; flex: 0 0 46px; } .wide #tabs { flex-wrap: nowrap; } .tab img { width: 34px; height: 34px; } }
 @media (min-width: 700px) { body:not(.wide) #items, body:not(.wide) #tabs { justify-content: safe center; } body:not(.wide) .tab { flex: 0 0 72px; } body:not(.wide) #shelf { height: 196px; } body:not(.wide) .feed .tile, body:not(.wide) .dress .tile { width: 104px; height: 104px; } body:not(.wide) #modes { padding-inline: 12%; } }
 
 dialog { width: min(720px, calc(100vw - 28px)); max-height: min(86dvh, 760px); padding: 0; border: 0; border-radius: 30px; background: var(--cream); color: var(--ink); box-shadow: 0 24px 60px rgba(74, 44, 23, .34); overflow: hidden; }
@@ -103,5 +103,20 @@ body:has(#start) :is(#bar, #modes, #shelf) { visibility: hidden; }
 
 /* cooking: the worktop is the whole screen, only "finished" stays */
 .cooking #modes, .cooking #tabs, .cooking #items, .cooking #hint, .cooking #stars, .cooking #dance, .cooking #albumBtn { display: none; }
-.cooking #shelf:is(#shelf), .wide.cooking #shelf:is(#shelf) { inset: auto auto max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); width: auto; height: auto; min-height: 0; padding: 0; border-radius: 99px; }
+.cooking #shelf:is(#shelf), .wide.cooking #shelf:is(#shelf) { inset: max(12px, env(safe-area-inset-top)) auto auto max(12px, env(safe-area-inset-left)); width: auto; height: auto; min-height: 0; padding: 0; border-radius: 99px; }
 .cooking #stop { width: 60px; height: 60px; padding: 0; justify-content: center; } .cooking #stop [data-w] { display: none; } .cooking #stop .ico { width: 28px; height: 28px; }
+/* undo, start again and the recipe book, under the close button */
+#chef { position: fixed; z-index: 3; top: calc(max(12px, env(safe-area-inset-top)) + 70px); left: max(12px, env(safe-area-inset-left)); display: grid; gap: 10px; } #chef[hidden] { display: none; }
+#undoBtn.off { opacity: .5; } #bookBtn.new { animation: hop .7s cubic-bezier(.2, .9, .3, 1) 3; background: #ffe2a3; }
+#recipes .pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; padding: 8px 20px 22px; overflow-y: auto; } #recipes .made { width: 100%; height: auto; aspect-ratio: 1; padding: 0; overflow: hidden; } #recipes .made img { width: 100%; height: 100%; object-fit: cover; } #noRec { margin: 0; padding: 12px 20px 28px; font-size: 18px; } #noRec[hidden] { display: none; }
+@media (max-height: 520px) { #chef { top: calc(max(12px, env(safe-area-inset-top)) + 66px); gap: 7px; } }
+/* Little Chef: the goal in pictures, down the side opposite undo */
+#goals { position: fixed; z-index: 3; top: calc(max(12px, env(safe-area-inset-top)) + 70px); right: max(12px, env(safe-area-inset-right)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.goal { position: relative; width: 58px; height: 58px; padding: 0; border: 3px solid var(--edge); border-radius: 18px; background: #fbe8c8; color: var(--ink); box-shadow: var(--shadow); display: grid; place-items: center; transition: border-color .2s, scale .16s; } .goal:active { scale: .94; } .goal.dish { width: 84px; height: 84px; border-radius: 24px; }
+.goal img { width: 88%; height: 88%; object-fit: contain; pointer-events: none; } .goal .what { display: none; font-size: 30px; font-weight: 800; } .goal.hid img { display: none; } .goal.hid .what { display: block; }
+.goal .tick, .made .tick, .made .sort { position: absolute; width: 26px; height: 26px; border-radius: 50%; display: none; place-items: center; } .goal .tick { top: -8px; left: -8px; padding: 4px; background: var(--mint); color: #fff; } .goal .tick svg { stroke-width: 3.4; } .goal.ok { border-color: var(--mint); } .goal.ok .tick { display: grid; } .goal.no { opacity: .45; } .goal.gold { border-color: #ffc93c; background: #fff3cf; }
+.goal .love { position: absolute; bottom: -8px; left: -8px; width: 30px; height: 30px; padding: 5px; border-radius: 50%; background: #d8452a; color: #fff; } .goal.next { width: 64px; height: 64px; padding: 14px; border-color: var(--go); background: var(--go); color: #fff; animation: hop .7s cubic-bezier(.2, .9, .3, 1) 3; }
+#chefs .pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 12px; padding: 12px 20px 22px; overflow-y: auto; } #chefs .made { position: relative; width: 100%; height: auto; aspect-ratio: 1; padding: 4px; } #chefs .made img { width: 100%; height: 100%; object-fit: contain; } #chefs .first { background: var(--go); border-color: var(--go); color: #fff; padding: 26%; } #chefs .sum { color: var(--soft); }
+#chefs .done { border-color: #ffc93c; background: #fff3cf; } #chefs .tick { top: -7px; right: -7px; padding: 4px; background: #ffc93c; color: #7a4a00; } #chefs .done .tick { display: grid; } #chefs .sort { display: grid; bottom: 6px; left: 6px; font-weight: 800; background: var(--cream); padding: 4px; }
+@media (max-width: 460px) { .goal.dish { width: 66px; height: 66px; border-radius: 20px; } .goal { width: 56px; height: 56px; } }
+@media (max-height: 520px) { #goals { flex-flow: column wrap-reverse; height: calc(100dvh - 90px); align-content: flex-start; } .goal.dish { width: 60px; height: 60px; } }

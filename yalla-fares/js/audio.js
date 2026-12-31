@@ -277,6 +277,8 @@
 		again: () => { ding('pizz', 69, 0.5); ding('pizz', 66, 0.45, 0.16); },
 		win: () => { [[74, 0], [78, 0.1], [81, 0.2], [86, 0.32], [90, 0.44]].forEach(([m, at]) => { ding('marimba', m, 0.45, at); ding('glock', m, 0.16, at); }); knock('riq', 0.4, 0.44); knock('clap', 0.4, 0.44); },
 		surprise: () => { knock('dum', 0.6); [69, 74, 78, 81, 86].forEach((m, i) => ding('oud', m, 0.4, 0.05 + i * 0.05)); ding('glock', 93, 0.2, 0.34); },
+		whir: (o) => { const p = (o && o.p) || 0; tone(70 + 210 * p, 76 + 230 * p, 0.15, 0.05 + 0.04 * p, {type: 'sawtooth', soft: 0.04}); hiss(500 + 1900 * p, 560 + 2100 * p, 0.15, 0.05 + 0.08 * p, {q: 0.9, soft: 0.04}); },
+		chop: () => { knock('ka', 0.34, 0, 0.8); hiss(2400, 1100, 0.06, 0.12); },
 		tick: () => knock('ka', 0.3, 0, 1.6),
 		roller: () => { knock('dum', 0.16, 0, 1.5); hiss(260, 190, 0.16, 0.12, {q: 1.2, soft: 0.05}); },
 		crunch: () => { crackle(16, 0.2, 1500, 6000, 0.45); hiss(1200, 500, 0.14, 0.16); },

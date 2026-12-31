@@ -251,9 +251,12 @@
 			n.work = damp(n.work || 0, w.work || 0, k, dt); const o = n.work * n.work * (3 - 2 * n.work) * (1 - e), top = 1.13 + n.hat, desk = max(top - 0.44, 0.56 * sh / sw); // at the worktop: from his hands to his hair
 			const H = Math.exp((Math.log(full) * (1 - e) + Math.log(face) * e) * (1 - o) + Math.log(desk) * o), y = ((-0.055 + full / 2) * (1 - e) + (0.875 + n.hat * 0.36 - (face - 0.42) * 0.1) * e) * (1 - o) + (top + 0.44) / 2 * o;
 			const view = H * this.h / sh, d = view / 2 / TAN, tilt = 0.1 * (1 - e) + 0.012 * e, c = this.cam;
-			c.aspect = this.w / this.h; c.position.set(0, y + d * tilt, d); c.lookAt(0, y, 0); c.setViewOffset(this.w, this.h, 0, this.h / 2 - (s.top + sh / 2), this.w, this.h); if (n.down === undefined) n.down = 0; n.down = damp(n.down, w.desk ? 1 : 0, k, dt); if (n.down > 0.002) { const q = w.desk || this.lastDesk, D = n.desk || (n.desk = {...q}); this.lastDesk = q; for (const i in q) D[i] = n.down < 0.02 ? q[i] : damp(D[i], q[i], k, dt); const E = n.down * n.down * (3 - 2 * n.down), V2 = max(D.high, D.wide * sh / sw) * this.h / sh, d2 = V2 / 2 / TAN; v1.set(D.x, D.y + d2 * Math.sin(D.tilt), D.z + d2 * Math.cos(D.tilt)); c.position.lerp(v1, E); v2.set(0, y, 0).lerp(v1.set(D.x, D.y, D.z), E); c.lookAt(v2); } c.updateMatrixWorld();
+			c.aspect = this.w / this.h; c.position.set(0, y + d * tilt, d); v2.set(0, y, 0); let mid = 0.5;
+			// at the worktop the camera stands level with his eyes, so his face is never seen from above; the lens is shifted to show the worktop below him
+			n.down = damp(n.down || 0, w.desk ? 1 : 0, k, dt); if (n.down > 0.002) { const q = w.desk || this.lastDesk, D = n.desk || (n.desk = {...q}); this.lastDesk = q; for (const i in q) D[i] = n.down < 0.02 ? q[i] : damp(D[i], q[i], k, dt); const E = n.down * n.down * (3 - 2 * n.down), V2 = max(D.high + n.hat, D.wide * sh / sw) * this.h / sh, d2 = V2 / 2 / TAN; c.position.lerp(v1.set(0, D.y + d2 * D.tilt, d2), E); v2.lerp(v1.set(0, D.y, 0), E); mid += (D.eye + n.hat * 0.6 - 0.5) * E; }
+			c.lookAt(v2); c.setViewOffset(this.w, this.h, 0, this.h / 2 - (s.top + sh * mid), this.w, this.h); c.updateMatrixWorld();
 			this.visW = view * c.aspect; // metres across at his depth
-			const tx = Math.min(0.62, Math.max(0.36, view / this.h * sw / 2 - 0.13)); this.table.position.x = tx; this.table.visible = e < 0.6 && o < 0.3; this.tableShade.position.x = tx; this.tableShade.visible = this.table.visible; this.trayTop.set(tx, 0.4245, 0.02);
+			const tx = Math.min(0.62, Math.max(0.36, view / this.h * sw / 2 - 0.13)); this.table.position.x = tx; this.table.visible = e < 0.6 && o < 0.3 && n.down < 0.3; this.tableShade.position.x = tx; this.tableShade.visible = this.table.visible; this.trayTop.set(tx, 0.4245, 0.02);
 		}
 		update(dt, fares) {
 			this.t += dt; this.frame++; this.frameUp(dt); this.fly(dt);
