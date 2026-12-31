@@ -4,7 +4,7 @@
    - Pictures: show the saved copy at once and fetch the newest one for next time. Fonts: use the saved copy. */
 const CACHE = 'paint-studio-fresh-02';
 const CORE = ['./', 'index.html', 'style.css', 'magic.js', 'app.js', 'images.js', 'images-list.js', 'manifest.webmanifest',
-	'yalla-fares/js/lock.js', 'assets/fares.webp', 'assets/chase.webp',
+	'assets/fares.webp', 'assets/chase.webp',
 	'assets/album.svg', 'assets/board.svg', 'assets/coloring.svg', 'assets/level2.svg',
 	'assets/cupball.svg', 'cup-ball/index.html', 'cup-ball/cup-ball.css', 'cup-ball/cup-ball.js', 'cup-ball/words.js', 'cup-ball/audio/ar/index.js', 'cup-ball/audio/en/index.js',
 	'assets/memory.svg', 'memory-game/index.html', 'memory-game/cards.js',
