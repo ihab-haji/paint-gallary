@@ -8,7 +8,7 @@
 	var G = KC.Game = {paused: false, stats: {score: 0, coins: 0, mult: 1, distance: 0, speed: 0, best: 0, powerups: PL.list, shieldState: 0, lives: 2, alive: false}};
 	var g = {built: false, ready: null, phase: 'boot', mode: 'menu', want: 'auto', quality: 'high', opt: {}, kids: {}, kidId: null, cat: null, catS: {m: 'menu', t: 0}, run: null, bot: null,
 		t: 0, acc: 0, last: 0, raf: 0, ft: 16, ptimer: 0, due: 0, dpr: 1, dprMax: 2, lockDpr: 0, lost: false, dirty: false, stageK: 0, turn: Math.PI, emoteT: 5,
-		score: 0, nextMile: MILE, best: {}, beaten: false, tut: null, resumeK: 1, coinT: 0, botAcc: 0, botTut: 0, overT: 0, audT: 0, listeners: []};
+		score: 0, nextMile: MILE, best: {}, beaten: false, lvl: null, act: 0, golds: 0, tricks: 0, falls: 0, tut: null, resumeK: 1, coinT: 0, botAcc: 0, botTut: 0, overT: 0, audT: 0, listeners: []};
 	var focus = {x: 0, y: 0, z: 0, floor: 0, k: 0, boost: false, fly: false}, fxs = {x: 0, y: 0, z: 0, shield: 0, aura: 0, blink: false, fly: false, lines: 0};
 	var TIER = L.TIERS, HEARTS = 3;
 	var sunV = new THREE.Vector3(), camV = new THREE.Vector3(), sunUv = new THREE.Vector2();
@@ -52,7 +52,13 @@
 	}
 
 	/* ---------- quality ---------- */
-	function setDpr(d) { g.dpr = d; g.renderer.setPixelRatio(d); size(); }
+	function setDpr(d) { g.dpr = d; sharp(true); }
+	// his face in close-up gets every pixel the screen has (up to 2) on every tier; the menus, at 30 pictures a second, get the tier's full
+	// sharpness (touch: 1.5, no more pixels a second than a run) unless this device was too slow in a run; a run keeps the ratio that perf() found
+	function sharp(force) {
+		var idle = g.phase === 'menu' || g.phase === 'showroom', d = g.lockDpr || (g.face ? Math.min(window.devicePixelRatio || 1, 2) : idle && !g.slow ? (touch() ? Math.min(window.devicePixelRatio || 1, 1.5) : g.dprMax) : g.dpr);
+		if (force || d !== g.renderer.getPixelRatio()) { g.renderer.setPixelRatio(d); size(); }
+	}
 	function applyQuality(q) {
 		var f = W.fog(q), sys = window.devicePixelRatio || 1, t = TIER[q];
 		g.quality = q;
@@ -80,6 +86,7 @@
 		g.ptimer = 0;
 		if (g.lockDpr) return;
 		if (g.ft > 18) {
+			g.slow = true;
 			// too slow: first fewer pixels, then (on auto) a lighter tier: high -> medium -> low
 			if (g.want === 'auto' && g.quality === 'high') dropTier('medium');
 			else if (g.dpr > 1.25) setDpr(1.25);
@@ -128,7 +135,7 @@
 		// the harbour has a group of its own, so another world can take its place
 		g.harbour = new THREE.Group(); g.harbour.name = 'harbour'; g.harbour.fog = g.scene.fog; g.scene.add(g.harbour);
 		W.init(g.harbour, g.mats, g.quality); Ad.init(g.scene, g.harbour, g.mats, g.lights); FX.init(g.scene, g.camera, g.mats, g.quality); C.init(g.camera);
-		Pk.onCoin = onCoin; Pk.onPower = function (p) { PL.give(p.id); }; Pk.onItem = onItem; Ad.onQuest = onQuest; Ad.onMark = onMark; PL.onHit = function () { g.hurt = true; if (g.dir) g.dir.note('hit', g.ch && g.ch.mech); };
+		Pk.onCoin = onCoin; Pk.onPower = function (p) { PL.give(p.id); }; Pk.onItem = onItem; Ad.onQuest = onQuest; Ad.onMark = onMark; PL.onSwitch = onSwitch; PL.onHit = function () { g.hurt = true; if (g.dir) g.dir.note('hit', g.ch && g.ch.mech); };
 		// the flag that marks the best distance so far: a mast with a pennant and a chequered line across the lanes
 		var fb = new L.Builder(), fi;
 		fb.cyl(0.05, 0.07, 3.3, -3.95, 0, 0, 0xfffaf0, {seg: 6}); fb.color(0xffe27a, 1.8).sphere(0.12, -3.95, 3.36, 0, null, {seg: 6, rings: 4});
@@ -224,6 +231,26 @@
 		g.turn = Math.PI; g.emoteT = 4;
 		if (snap) { catHome(); g.cat.root.position.set(0.85, 0, HOME + 0.35); g.stageK = mode === 'showroom' ? 1 : 0; W.setStageZ(HOME); }
 		C.setMode(mode, snap ? 0.001 : 1.1);
+		faceOff();
+	}
+	// a tap on the hero: the camera comes close, he answers with his face, then the whole boy is back. Only for a hero with a face for it (orbit.js)
+	function tap(x, y) {
+		var k = kid(), r = g.renderer.domElement.getBoundingClientRect(), a, b;
+		if ((g.phase !== 'menu' && g.phase !== 'showroom') || !k.face || C.aside || (KC.UI && KC.UI.screen !== 'menu' && KC.UI.screen !== 'heroes')) return false;
+		if (!g.face) {
+			a = camV.copy(k.root.position).project(g.camera).y; camV.copy(k.root.position).y += k.height; b = camV.project(g.camera);
+			x = (x - r.left) / r.width * 2 - 1; y = 1 - (y - r.top) / r.height * 2;
+			if (y < a || y > b.y || Math.abs(x - b.x) > (b.y - a) * 0.25 / C.aspect) return false;
+			g.face = {t: 0}; sharp(); C.setMode('face', C.calm ? 0.001 : 0.9, 0, k); emit('face', {on: true});
+		}
+		if (k.state === 'idle' || g.face.t <= 0) { g.reactN = (g.reactN || 0) + 1; k.play(k.react[(g.reactN - 1) % k.react.length]); }
+		g.face.t = 4.5;
+		return true;
+	}
+	function faceOff() {
+		var was = g.face;
+		g.face = null; sharp();
+		if (was) emit('face', {on: false});
 	}
 	G.setMode = function (m) {
 		if (m !== 'menu' && m !== 'showroom' && m !== 'run') return;
@@ -236,6 +263,7 @@
 		var k;
 		if (!g.built) { g.kidId = id; return; }
 		if (!g.kids[id] || id === g.kidId || g.phase === 'run' || g.phase === 'intro' || g.phase === 'over') return;
+		if (g.face) { faceOff(); C.setMode(g.phase, 0.9); }
 		k = kid(); if (k) k.play('idle');
 		g.kidId = id; k = kid();
 		if (g.phase === 'showroom') k.play('select'); else k.play('celebrate', {duration: 1.7, then: 'idle'});
@@ -253,7 +281,8 @@
 			k.root.rotation.y = KC.damp(k.root.rotation.y, Math.PI + (show && !sel ? -0.3 : 0), 7, dt);
 		}
 		// now and then the hero shows off
-		g.emoteT -= dt;
+		if (g.face && (g.face.t -= dt) < 0) { faceOff(); C.setMode(g.phase, C.calm ? 0.001 : 0.9); g.emoteT = 5; }
+		if (!g.face) g.emoteT -= dt;
 		if (g.emoteT < 0 && !show) { g.emoteT = 9; kid().play('cool', {duration: 3.2, then: 'idle'}); }
 		if (g.catS.m === 'menu') c.root.position.set(KC.damp(c.root.position.x, show ? -1.2 : 0.85, 6, dt), y, KC.damp(c.root.position.z, HOME + (show ? 0.8 : 0.35), 6, dt));
 		k = kid();
@@ -269,16 +298,19 @@
 		if (g.phase === 'over') G.quit();
 		k = kid();
 		for (id in g.kids) { g.kids[id].sc = id === g.kidId ? 1 : 0; g.kids[id].root.visible = id === g.kidId; g.kids[id].root.scale.setScalar(1); }
+		faceOff();
 		g.stageK = 0; W.showStage(0); FX.spot(false);
+		g.lvl = g.levelId && !g.opt.only && KC.Levels ? KC.Levels.byId[g.levelId] : null; Ad.level = !!g.lvl; g.act = g.golds = g.tricks = g.falls = 0;
+		if (g.lvl || W.home) { W.home = g.lvl ? ['square', 'market', 'market', 'old', 'market', 'gate'] : null; W.reset(((Math.random() * 1e6) | 0) + 2); W.setStageZ(HOME); }
 		k.root.position.set(0, 0, -d0); g.turn = Math.PI;
 		if (g.opt.only) for (i = 0; i < T.TEMPLATES.length; i++) if (T.TEMPLATES[i].id === g.opt.only) tpl = T.TEMPLATES[i];
 		tut = g.opt.tutorial !== undefined ? !!g.opt.tutorial : !!(KC.Store && KC.Store.tutorialDone === false);
 		g.seed = +g.opt.seed || ((Math.random() * 1e9) | 0) + 1;
 		// the letters to collect spell the hero's name (from words.js; Latin letters)
-		g.word = String((KC.WORDS && KC.WORDS.t && KC.WORDS.t('kid_' + g.kidId, 'en')) || g.kidId || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 8);
+		g.word = g.lvl ? '' : String((KC.WORDS && KC.WORDS.t && KC.WORDS.t('kid_' + g.kidId, 'en')) || g.kidId || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 8);
 		g.got = [];
 		Pk.setWord(g.word);
-		g.run = new T.Run({seed: g.seed, z0: -d0 - 8, tutorial: tut, forcePower: g.opt.power || null, only: tpl, word: g.word.length, onSpawn: onSpawn, onDespawn: function (ch) { O.despawn(ch); Ad.despawn(ch); }, director: direct(tpl)});
+		g.run = new T.Run({seed: g.seed, z0: -d0 - 8, tutorial: tut, forcePower: g.opt.power || null, only: tpl, power: !g.lvl, surprises: !g.lvl, word: g.word.length, onSpawn: onSpawn, onDespawn: function (ch) { O.despawn(ch); Ad.despawn(ch); }, director: direct(tpl)});
 		if (g.opt.power) g.run.nextPower = d0 + 30;
 		if (g.opt.surprise) g.run.next[g.opt.surprise] = d0 + 20;
 		g.zone = -1; g.speedTier = Math.floor((T.speedAt(d0) - 9) / 2.2); g.nextEvent = d0 + (+g.opt.event || 330 + Math.random() * 80); g.eventN = 0; g.nextFire = 1000; g.nextChase = d0 + (+g.opt.chase || 700);
@@ -287,16 +319,16 @@
 		g.flagZ = bd > 80 ? -(bd + d0) : 0; g.flag.visible = !!g.flagZ; g.flag.position.z = g.flagZ;
 		g.bot = g.opt.autoplay ? new T.Bot(g.run) : null; g.botAcc = 0; g.botTut = 0;
 		g.tut = tut ? {ch: null, i: 0, shown: false, got: false} : null;
-		PL.reset(k, 1, -d0); PL.max = PL.hearts = assist() ? 5 : HEARTS; g.ch = null; g.hurt = false; g.pace = 0; g.bells = 0; g.gate = false; Ad.reset(); if (g.dir) { if (g.dir.realm !== 'harbor') world(g.dir.realm, true); Ad.helper(adv().buddy); }
+		PL.reset(k, 1, -d0); PL.max = PL.hearts = assist() ? 5 : g.lvl ? g.dir.prof.hearts : HEARTS; if (g.lvl) g.run.near = 24; g.ch = null; g.hurt = false; g.pace = 0; g.bells = 0; g.gate = false; Ad.reset(); if (g.lvl) { KC.Comedy.reset(); if (!tut) KC.Comedy.play('hatThief'); } else if (g.dir) { if (g.dir.realm !== 'harbor') world(g.dir.realm, true); Ad.helper(adv().buddy); }
 		 PL.base = Math.max(1, (KC.Store && KC.Store.mult && KC.Store.mult()) || 1); PL.slow = 0.25;
 		if (d0 + HOME) C.rebase(-d0 - HOME);
 		g.d0 = d0; g.score = 0; g.nextMile = (Math.floor(d0 / MILE) + 1) * MILE; g.beaten = false; g.acc = 0; g.introT = 0; g.resumeK = 1;
-		var st = G.stats; st.score = 0; st.coins = 0; st.mult = PL.mult(); st.distance = 0; st.speed = 0; st.best = bestOf(g.kidId); st.shieldState = 0; st.lives = 2; st.alive = true; st.zone = ''; st.letters = {word: g.word, got: g.got};
+		var st = G.stats; st.score = 0; st.coins = 0; st.mult = PL.mult(); st.distance = 0; st.speed = 0; st.best = bestOf(g.kidId); st.shieldState = 0; st.lives = 2; st.alive = true; st.zone = ''; st.letters = {word: g.word, got: g.got}; st.progress = 0;
 		g.phase = 'intro'; g.mode = 'run'; G.paused = false;
-		C.setMode('run', 1.5, C.calm ? 0 : 1, {x: 0, floor: 0});
+		C.setMode('run', 1.5, C.calm ? 0 : 1, {x: 0, floor: 0}); sharp();
 		// the cat bolts down the street
 		g.cat.play('run'); g.catS.m = 'dash'; g.catS.t = 0; g.cat.root.rotation.set(0, 0, 0); g.cat.root.position.z -= d0 + HOME; sfx('cat');
-		emit('run:start'); if (g.dir) emit('quest', {kind: g.dir.quest.kind, got: 0, need: g.dir.quest.need});
+		emit('run:start', {level: g.lvl ? g.lvl.id : ''}); if (g.lvl) { g.flagZ = 0; g.flag.visible = false; level('start'); } else if (g.dir) emit('quest', {kind: g.dir.quest.kind, got: 0, need: g.dir.quest.need});
 	};
 	function act(a) { return PL.input(a); }
 
@@ -313,6 +345,7 @@
 		g.dir = null;
 		if (only || o.classic || !KC.Director) return null;
 		a.runs++;
+		if (g.lvl) return (g.dir = new KC.Levels.Director({level: g.lvl.id, profile: G.profile(), seed: g.seed, mech: a.mech, seen: a.seen, runNo: a.runs}), o.ch && (g.dir.queue = ['gate0'].concat(o.ch.split(','), 'finish')), g.dir);
 		g.dir = new KC.Director.Director({seed: g.seed, skill: o.skill !== undefined ? +o.skill : a.skill, max: assist() ? 0.12 : 1, mech: a.mech, seen: a.seen, runNo: a.runs, first: first});
 		if (o.ch) { g.dir.plan = function () { this.queue = []; for (var i = 0; i < 40; i++) this.queue.push(o.ch.split(',')[i % o.ch.split(',').length]); }; g.dir.plan(); }   // test hook: these challenges only
 		return g.dir;
@@ -334,6 +367,7 @@
 		var d = g.dir, a = adv(), w = d.quest, id;
 		FX.power(q.x, q.y, q.z, 0xffd23a, -PL.v);
 		if (q.kind === 'bell') { g.bells++; coins(5); sfx('bell'); emit('bell', {n: g.bells}); return; }
+		if (q.kind === 'gold') { g.golds++; coins(10); sfx('reward'); level('gold'); return; }
 		sfx('quest'); if (q.kind !== w.kind) return;
 		w.got++; emit('quest', {kind: w.kind, got: w.got, need: w.need});
 		if (w.got !== w.need) return;
@@ -343,8 +377,36 @@
 		if (id) { Ad.helper(id); a.buddy = id; if (a.buddies.indexOf(id) < 0) a.buddies.push(id); } else g.fishT = 14;
 		remember(); emit('questDone', {kind: w.kind, buddy: id || 'cat'});
 	}
+	/* ---------- a level: acts with a gate each, no game over, an end ---------- */
+	G.setLevel = function (id) { g.levelId = id && KC.Levels && KC.Levels.byId[id] ? id : null; };
+	// 0..3 (KC.Levels.PROFILES); the helping hand in the settings always means the gentlest
+	G.profile = function () { var p = g.opt.profile !== undefined ? +g.opt.profile : adv().profile; return assist() ? 0 : KC.clamp(p === undefined ? 1 : p, 0, 3); };
+	// 'level' {state: start | act | gold | trick | rescue | done, act, acts, golds, tricks, need}
+	function level(state, d) { emit('level', Object.assign({state: state, id: g.lvl.id, act: g.act, acts: g.lvl.acts.length, golds: g.golds, tricks: g.tricks, need: g.lvl.tricks}, d)); }
+	function onSwitch(o) {
+		if (o.kind === 'look') { sfx('robot'); return; }
+		g.tricks++; PL.points += 100; sfx(o.kind === 'gong' ? 'gong' : 'click'); sfx('quest'); C.kick(o.kind === 'gong' ? 0.1 : 0.04); FX.power(o.x, 0.4, o.z, 0xffd23a, -PL.v); if (g.lvl) level('trick');
+	}
+	// out of hearts: a bubble lifts him over an empty stretch and the act starts again at its gate
+	function rescue() {
+		var s = PL.s;
+		g.falls++; PL.alive = true; PL.hearts = PL.max; PL.hitCol = null; g.dir.retry(g.act); g.run.clear(s.z - PL.v * 3.4); Ad.flush(); KC.Comedy.cut();
+		s.vy = 13; s.ground = false; s.slide = 0; s.sw = 0; PL.rescue = 2.4; PL.ghost = 2.8; PL.slow = 0.7; g.ch = null; sfx('rescue'); FX.power(s.x, s.y + 0.6, s.z, 0x58d8ff, -PL.v); level('rescue');
+	}
+	function finish() {
+		var st = G.stats, s = PL.s, k = kid(), a = adv(), r = a.levels || (a.levels = {}), old = r[g.lvl.id] || {}, stars = [true, g.golds >= 3, g.tricks >= g.lvl.tricks], n = stars.filter(Boolean).length, best;
+		g.phase = 'over'; g.overT = 0; g.win = true; st.alive = false; Ad.gearOff(); k.root.scale.setScalar(1); PL.list.length = 0; FX.reset(); KC.Comedy.cut();
+		g.over = {x: 0, y: 0, z: s.z}; k.root.visible = true; k.setLean(0); k.setSpeed(1); k.play('celebrate'); g.turn = 0; g.catS.m = 'hidden'; g.cat.root.visible = false;
+		coins(50); best = Math.max(old.best || 0, Math.floor(g.score));
+		r[g.lvl.id] = {stars: [0, 1, 2].map(function (i) { return stars[i] || !!(old.stars && old.stars[i]); }), best: best, times: (old.times || 0) + 1}; remember();
+		C.setMode('over', 1.5, 0, g.over); C.kick(0.15); sfx('crash'); sfx('record'); for (var i = 0; i < 5; i++) FX.smash((i - 2) * 1.3, 0.8, s.z - 3, [0xff9a1f, 0xe2402f, 0x7fb53c, 0xffc531, 0x8f3f8f][i]); FX.confetti(0, 0, s.z); g.fireT = 4;
+		KC.Comedy.play('hatBack'); level('done', {stars: stars, n: n, coins: st.coins, score: Math.floor(g.score), newBest: best > (old.best || 0), falls: g.falls, first: !old.times, kid: g.kidId});
+	}
 	function onMark(m) {
 		var a = adv();
+		if (m.id === 'gag') { KC.Comedy.play(m.gag, m); return; }
+		if (m.id === 'gate') { g.act = g.dir.actI = m.act; PL.hearts = PL.max; sfx('milestone'); FX.confetti(PL.s.x, PL.s.y, PL.s.z - 10); level('act'); return; }
+		if (m.id === 'finish') { g.finish = true; return; }
 		if (m.id === 'fork') emit('fork', {opts: m.opts});
 		else if (m.id === 'wave') sfx('wave');
 		else if (m.id === 'behind') { sfx('rumble'); emit('hint', {id: 'behind'}); }
@@ -361,14 +423,16 @@
 		if (ch && ch !== g.ch) {
 			if (g.ch && !g.hurt) d.note('clean', g.ch.mech);
 			g.ch = ch; g.hurt = false; if (ch.mech && ch.fresh) emit('hint', {id: ch.id, mech: ch.mech});
+			if (g.lvl) { G.stats.progress = KC.clamp((ch.step || 0) / d.total, 0, 1); if (ch.id === 'breath') KC.Comedy.surprise(); }
 		}
 		Ad.step(s, PL.left.magnet > 0);
 		if (!d.fork) return;
 		if (!g.gate && s.z < d.fork.z + PL.v * 0.22) { g.gate = true; emit('gate', {}); sfx('portal'); }
 		if (s.z <= d.fork.z) { g.gate = false; world(d.take(s.lane === 2 ? 1 : 0, g.run)); }
 	}
-	function onInput(a) {
+	function onInput(a, x, y) {
 		var tu = g.tut;
+		if (a === 'tap') return g.built && tap(x, y);
 		if (a === 'pause' || a === 'esc') {
 			if (a === 'esc' && KC.UI) return false;   // the screens handle Esc themselves
 			if (g.phase !== 'run' && g.phase !== 'intro') return false;
@@ -450,7 +514,7 @@
 		g.catS.m = 'peek';
 	}
 	function simStep() {
-		var s = PL.s, st = G.stats, z0 = s.z, want = g.ch && g.dir ? g.ch.v : T.speedAt(-s.z), v, a, i, o, m;
+		var s = PL.s, st = G.stats, z0 = s.z, want = g.ch && g.dir ? g.ch.v : g.lvl ? g.dir.speed() : T.speedAt(-s.z), v, a, i, o, m;
 		// the pace is the present stretch's own (the one its way through was checked at)
 		g.pace = g.pace ? KC.damp(g.pace, want, 6, H) : want; v = g.pace * PL.slow * (PL.left.boost > 0 ? 1.7 : 1);
 		if (g.opt.speed) v = +g.opt.speed;
@@ -466,6 +530,7 @@
 		g.score += (z0 - s.z) * m + PL.points * m; PL.points = 0;
 		st.score = g.score; st.distance = -s.z - g.d0; st.speed = v; st.mult = m; st.shieldState = PL.left.shield > 0 ? 1 : 0; st.lives = st.hearts = PL.hearts; st.maxHearts = PL.max;
 		for (i = 0; i < g.run.movers.length; i++) { o = g.run.movers[i]; if (o.act && !o.passed && o.z + o.off - o.len > s.z) { o.passed = true; sfx('vehicle'); } }
+		if (g.lvl) { if (g.finish) { g.finish = false; finish(); } else if (!PL.alive) rescue(); return; }   // a level brings its own surprises
 		// zones, speed tiers, and the things that just happen
 		var d = -s.z, cs = g.catS;
 		i = T.zoneAt(d).index;
@@ -516,16 +581,18 @@
 		g.overT += dt;
 		k.root.position.set(KC.damp(k.root.position.x, ov.x, 8, dt), KC.damp(k.root.position.y, ov.y, 10, dt), KC.damp(k.root.position.z, ov.z, 8, dt));
 		g.turn = KC.damp(g.turn, Math.PI, 5, dt); k.root.rotation.y = g.turn;
+		if (g.win) { g.cheer = (g.cheer || 0) - dt; if (g.cheer < 0) { g.cheer = 3.2; if (k.state === 'idle' || g.overT < 0.1) k.play('celebrate'); } }
+		if (g.fireT > 0) { g.fireT -= dt; g.fireN = (g.fireN || 0) + dt; if (g.fireN > 0.4) { g.fireN = 0; FX.fireworks((Math.random() - 0.5) * 12, 6.5 + Math.random() * 3, ov.z - 12 - Math.random() * 8, FIRE[(Math.random() * FIRE.length) | 0]); sfx('nearmiss'); } }
 		// she comes back, and the day ends with a cuddle
 		if (cs.m === 'hidden' && g.overT > 0.45) {
-			cs.m = 'return'; cs.t = 0; sx = ov.x > 0 ? -1 : 1;
+			cs.m = 'return'; cs.t = 0; sx = ov.x > 0 ? -1 : 1; g.catX = g.win ? 1.05 : 0;
 			if (c.root.parent !== g.scene) g.scene.add(c.root);
 			c.root.visible = true; c.root.scale.setScalar(1); c.root.position.set(ov.x + sx * 5, ov.y, ov.z + 2.2); c.root.rotation.set(0, sx > 0 ? Math.PI / 2 : -Math.PI / 2, 0); c.play('run'); sfx('cat');
 		} else if (cs.m === 'return') {
 			cs.t += dt; a = KC.smooth(Math.min(1, cs.t / 0.85)); sx = ov.x > 0 ? -1 : 1;
-			c.root.position.set(ov.x + sx * (5 - 4.45 * a), ov.y, ov.z + 2.2 - 1.75 * a);
+			c.root.position.set(ov.x + sx * (5 - (4.45 - g.catX) * a), ov.y, ov.z + 2.2 - 1.75 * a);
 			if (cs.t >= 0.85) {
-				cs.m = 'cuddle'; k.play('cuddle');
+				cs.m = 'cuddle'; if (g.win) { c.root.rotation.y = 0.3 - Math.PI / 2 * sx; c.root.rotation.y = Math.PI; c.play('happy'); return; } k.play('cuddle');
 				if (k.anchors && k.anchors.cuddle) { k.anchors.cuddle.add(c.root); c.root.position.set(0, 0, 0); c.root.rotation.set(0, 0, 0); c.play('cuddle'); }
 				else { c.root.rotation.y = Math.PI; c.play('happy'); }
 			}
@@ -576,7 +643,7 @@
 	G.quit = function () {
 		var m = g.mode === 'showroom' ? 'showroom' : 'menu';
 		if (!g.built || (g.phase !== 'run' && g.phase !== 'intro' && g.phase !== 'over')) return;
-		g.run = null; g.bot = null; g.tut = null; g.dir = null; O.reset(); Pk.reset(); FX.reset(); Ad.reset(); Ad.gearOff(); world('harbor', true); PL.alive = false; PL.list.length = 0; g.flag.visible = false;
+		g.run = null; g.bot = null; g.tut = null; g.dir = null; g.win = g.finish = false; g.lvl = null; Ad.level = false; W.home = null; KC.Comedy.reset(); O.reset(); Pk.reset(); FX.reset(); Ad.reset(); Ad.gearOff(); world('harbor', true); PL.alive = false; PL.list.length = 0; g.flag.visible = false;
 		G.stats.alive = false;
 		W.reset(((Math.random() * 1e6) | 0) + 2);
 		enterIdle(m, true);
@@ -609,7 +676,7 @@
 			Ad.gear(dt * ts, g.t, s, k.root, PL.rx, PL.ry, PL.rz); Ad.helperStep(dt * ts, g.t, s, PL.rz, g.run, onCoin);
 			v = PL.v; p = PL.list.length ? PL.list[PL.list.length - 1] : null;
 			focus.x = PL.rx; focus.y = PL.ry; focus.z = PL.rz; focus.floor = s.ground ? PL.ry : s.floor; focus.k = KC.clamp((v - 9) / 11, 0, 1); focus.boost = PL.left.boost > 0; focus.fly = PL.fly; focus.size = Ad.size; focus.air = s.mod === 'air';
-			fxs.shield = PL.left.shield > 0 ? (PL.left.shield < 2 ? 2 : 1) : PL.rescue > 0 ? 1 : 0; fxs.fly = PL.fly;
+			fxs.shield = PL.left.shield > 0 ? (PL.left.shield < 2 ? 2 : 1) : PL.rescue > 0 || (g.lvl && s.mod === 'air') ? 1 : 0; fxs.fly = PL.fly;
 			fxs.aura = p && p.id !== 'shield' && p.id !== 'flight' ? Pk.COLORS[p.id] : 0; fxs.blink = !!p && p.left < 2;
 			g.fastT = Math.max(0, g.fastT - dt);
 			fxs.lines = g.phase === 'run' ? KC.clamp((v - 13.5) / 7, 0, 1) * 0.45 + (focus.boost ? 0.5 : 0) + g.fastT * 0.4 : 0;
@@ -619,6 +686,7 @@
 			if (g.t - g.audT > 0.5 && KC.Audio && KC.Audio.setIntensity) { g.audT = g.t; KC.Audio.setIntensity(focus.k); }
 		} else { idle(dt); fxs.shield = 0; fxs.aura = 0; fxs.fly = false; fxs.lines = 0; }
 		for (id in g.kids) if (g.kids[id].root.visible || id === g.kidId) g.kids[id].update(dt * (running ? ts : 1));
+		if (g.lvl) KC.Comedy.step(dt * (running ? ts : 1), g.t, PL.rz, PL.v); else KC.Comedy.wear((g.wear[g.kidId] || []).indexOf('hat_straw') >= 0 && k, dt, g.t);
 		if (g.cat.root.visible) g.cat.update(dt);
 		fxs.x = focus.x; fxs.y = focus.y; fxs.z = focus.z;
 		g.lights.follow(focus.z);

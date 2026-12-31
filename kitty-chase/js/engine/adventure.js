@@ -271,7 +271,7 @@
 	/* ---------- creatures: node trees moved by hand ---------- */
 	function beast(name, scale) {
 		if (st.beasts[name]) return st.beasts[name];
-		const src = node('realms', name); if (!src) return null;
+		const src = node('realms', name) || node('market', name); if (!src) return null;
 		const root = new T3.Group(), g = src.clone(true), p = {}; root.add(g); root.visible = false; root.scale.setScalar(scale || 1); root.name = 'beast:' + name;
 		g.traverse((o) => { const k = o.name.replace(/_\d+$/, ''); if (k && k !== name && !/^mesh/.test(k) && !p[k]) { p[k] = o; o.userData.r = o.rotation.clone(); o.userData.y = o.position.y; } o.frustumCulled = false; });
 		st.scene.add(root);
@@ -286,10 +286,10 @@
 		Object.assign(st, {scene, harbour, mats, lights, obs: [], quest: [], marks: [], pools: {}, packs: {}, beasts: {}, realms: {}, made: [], ready: false});
 		st.sky = skyDome(); scene.add(st.sky);
 	};
-	A.load = () => Promise.all(['realms', 'nature', 'street'].map((p) => Town.nodes(p).then((n) => { st.packs[p] = n; }, (e) => { console.warn('KC.Adventure: pack ' + p, e); }))).then(() => {
+	A.load = () => Promise.all(['realms', 'nature', 'street', 'market'].map((p) => Town.nodes(p).then((n) => { st.packs[p] = n; }, (e) => { console.warn('KC.Adventure: pack ' + p, e); }))).then(() => {
 		st.pits = pitMesh(); st.swirl = swirlMesh(); st.arrows = arrowMesh(); st.scene.add(st.pits, st.swirl, st.arrows);
 		st.jet = sculpt('jetpack'); st.cart = sculpt('cart'); st.jet.visible = st.cart.visible = false; st.scene.add(st.jet, st.cart);
-		['jungle', 'cave'].forEach(buildRealm); ['dino', 'octo', 'robot', 'monkey'].forEach((n) => beast(n));
+		['jungle', 'cave'].forEach(buildRealm); ['dino', 'octo', 'robot', 'monkey', 'chicken', 'chef', 'juicer', 'oven', 'hat', 'dcart'].forEach((n) => beast(n));
 		// where her own legs meet the body: covered while the giant ones stand on the road
 		const dn = st.beasts.dino; if (dn && dn.p.legL) { dn.hips = []; ['legL', 'legR'].forEach((k) => { const h = sculpt('haunch'), bx = new T3.Box3(); dn.root.visible = true; dn.root.updateMatrixWorld(true); bx.setFromObject(dn.p[k]); h.position.set((bx.min.x + bx.max.x) / 2 * 0.8, bx.max.y - 0.35, (bx.min.z + bx.max.z) / 2); dn.root.visible = false; dn.root.add(h); dn.hips.push(h); }); }
 		// the little helpers: small copies of the giants
@@ -333,21 +333,23 @@
 
 	/* ---------- drawing ---------- */
 	const put = (kind, v, m, far) => pool(kind, v).add(m, far);
+	A.DRAW = {}; A.kit = {st, put, mat, beast, turn, sfx, ahead, MODEL, CAPS, VAR};
 	function drawObs(o, pz, v, t) {
 		const d = pz - o.z, kind = ALIAS[o.kind] || o.kind, far = d > (st.tier === 'low' ? 12 : 30); let x = o.x, y = 0, k, n;
 		if (o.hid || (!o.vz && d + o.len < -10) || d > 125) return;
 		if (o.kind === 'pit') { const i = st.pn; if (i >= 24) return; st.pn++; st.pits.setMatrixAt(i, mat(x, 0.035, o.z, 0, o.lane < 0 ? 7.6 : 2.4, 1, o.len)); st.pits.geometry.attributes.aP.setXYZW(i, o.lane < 0 ? 7.6 : 2.4, o.len, PITS[o.style] || 0, o.variant * 3.1 + o.tint); return; }
 		if (o.kind === 'zone') { if (o.mod === 'cart') for (let l = 0; l < 3; l++) for (let z = 0; z < o.len; z += 4) { const wz = o.z - z; if (wz > pz + 8 || wz < pz - 70) continue; if (!st.obs.some((q) => q.kind === 'pit' && (q.lane < 0 || q.lane === l) && q.z > wz - 4 && q.z - q.len < wz)) put('rail', 0, mat(T.laneX(l), 0, wz)); } return; }
-		if (o.kind === 'push') { for (let l = 0; l < 3 && st.an < 24; l++) st.arrows.setMatrixAt(st.an++, mat(T.laneX(l) + o.dir * (((t * 1.6) % 1) - 0.5) * 0.7, 0.05, o.z - 0.3, o.dir > 0 ? 0 : Math.PI, 1)); if (d > 0 && d < 26 && Math.random() < 0.5) KC.FX.wind && KC.FX.wind(o); return; }
+		if (o.kind === 'push' && !o.low) { for (let l = 0; l < 3 && st.an < 24; l++) st.arrows.setMatrixAt(st.an++, mat(T.laneX(l) + o.dir * (((t * 1.6) % 1) - 0.5) * 0.7, 0.05, o.z - 0.3, o.dir > 0 ? 0 : Math.PI, 1)); if (d > 0 && d < 26 && Math.random() < 0.5) KC.FX.wind && KC.FX.wind(o); return; }
 		if (o.kind === 'arch' || o.kind === 'portal') { const s = o.kind === 'portal' ? 0.98 : 1.12; put('arch', 0, mat(x, 0, o.z + 0.35, 0, s)); if (st.sn < 8) { st.swirl.geometry.attributes.aI.setX(st.sn, o.realm ? RID[o.realm] : 0); st.swirl.setMatrixAt(st.sn++, mat(x, 0, o.z + 0.05, 0, s)); } if (o.kind === 'portal' && st.sn < 8) { const q = T.laneX(o.to); st.swirl.geometry.attributes.aI.setX(st.sn, 0); st.swirl.setMatrixAt(st.sn++, mat(q, 0, o.z - 1.2, 0, s)); put('arch', 0, mat(q, 0, o.z - 1.0, 0, s)); } return; }
 		if (o.kind === 'potion') { put('potion', o.k === 2 ? 1 : 0, mat(0, 0.6 + Math.sin(t * 3) * 0.12, o.z, t * 1.6, 1.25)); return; }
-		if (o.kind === 'ball' || o.kind === 'egg') { if (!o.act) return; const off = o.vz * (o.zAct - pz) / o.ch.v, z = o.z + off - 0.85, r = off / 0.85, hop = Math.abs(Math.sin(off * 0.32)) * (o.kind === 'ball' ? 0.35 : 0.08); if (z > pz + 12) return; put(kind, o.variant, mat(x, 0.85 + hop, z, 0, 1, 1, 1, r)); return; }
+		if (o.kind === 'ball' || o.kind === 'egg' || o.kind === 'melon') { if (!o.act) return; const off = o.vz * (o.zAct - pz) / o.ch.v, z = o.z + off - 0.85, r = off / 0.85, hop = Math.abs(Math.sin(off * 0.32)) * (o.kind === 'ball' ? 0.35 : 0.08); if (z > pz + 12) return; put(kind, o.variant, mat(x, 0.85 + hop, z, 0, 1, 1, 1, r)); return; }
 		if (o.drop) {   // it lands a good second before he gets there; its shadow grows first
 			k = clamp((d - v * 1.05) / (v * 0.75), 0, 1); y = k * k * 13;
 			if (k > 0 && k < 1 && Math.random() < 0.25) KC.FX.sparkle(x, 0.1, o.z - o.len / 2, 0xffe27a);
 			if (k === 0 && !o.fell && d > 0) { o.fell = true; KC.FX.dust(x, 0, o.z - o.len / 2, 10); if (o.kind === 'foot' || o.kind === 'slam') { sfx('thud'); KC.Cam.kick(0.07); } else sfx('land'); }
 			if (k >= 1) return;
 		}
+		if (A.DRAW[o.kind]) { A.DRAW[o.kind](o, pz, v, t, far, y, k); return; }   // a level's own things (market.js)
 		if (o.kind === 'slam') { put('tentacle', 0, mat(x, 0, o.z - o.len, Math.PI, 1.25, 1, o.len / 6.6, -1.35 * Math.sqrt(k)), far); return; }
 		if (o.kind === 'banana') { const mk = st.beasts.monkey; k = mk && mk.on ? k : k; pool('banana').model ? put('banana', 0, mat(x + (mk ? (mk.x - x) * k : 0), y * 0.45 * (k > 0 ? 1 : 0) + Math.sin(Math.PI * k) * 2, o.z, t * 7 * k, 1.5, 1.3, 1.1), false) : 0; return; }
 		if (o.kind === 'tailLow' || o.kind === 'tailHigh') { if (o.lane !== 1) return; k = clamp((d - v * 1.0) / (v * 0.7), 0, 1); k *= k; y = o.kind === 'tailLow' ? 0.3 : 1.62; if (o.k) put('tentacle', 0, mat(-4.6 - k * 9, y - 0.25, o.z - 0.4, -Math.PI / 2, 1.05, o.kind === 'tailLow' ? 0.55 : 1, 1.32), false); else put('tail', 0, mat(k * 10, y, o.z - 0.4, k * 0.8, 1, o.kind === 'tailLow' ? 0.85 : 1.7, 1)); return; }
@@ -370,9 +372,9 @@
 	}
 	function beasts(dt, t, pz, v) {
 		const B = st.beasts; let b, o, k;
-		for (const n in B) { b = B[n]; b.k = KC.damp(b.k, b.on ? 1 : 0, b.on ? 3 : 2.2, dt); b.root.visible = b.k > 0.02; }
+		for (const n in B) { b = B[n]; if (b.own) continue; b.k = KC.damp(b.k, b.on ? 1 : 0, b.on ? 3 : 2.2, dt); b.root.visible = b.k > 0.02; }
 		b = B.dino;
-		if (b && b.root.visible) {
+		if (b && !b.own && b.root.visible) {
 			const walk = b.on === 1 && !ahead(['tailLow', 'tailHigh'], pz) || (b.on && !ahead(['tailLow', 'tailHigh'], pz) && ahead(['foot'], pz));
 			o = ahead(['tailLow', 'tailHigh'], pz); if (!o || !b.on) o = null; else if (o.z < pz - 60) o = null;
 			if (b.p.legL) { b.p.legL.visible = b.p.legR.visible = !walk; b.hips.forEach((h) => { h.visible = walk; }); }
@@ -381,19 +383,19 @@
 			k = Math.sin(t * 2.4); turn(b.p.head, Math.sin(t * 1.3) * 0.08, Math.sin(t * 0.9) * 0.3); turn(b.p.jaw, Math.max(0, Math.sin(t * 1.7)) * 0.25); turn(b.p.armL, k * 0.4); turn(b.p.armR, -k * 0.4); turn(b.p.legL, k * 0.3); turn(b.p.legR, -k * 0.3); turn(b.p.tail1, 0, k * 0.35); turn(b.p.tail2, 0, Math.sin(t * 2.4 - 0.8) * 0.4);
 		}
 		b = B.octo;
-		if (b && b.root.visible) {
+		if (b && !b.own && b.root.visible) {
 			o = ahead(['slam', 'tailLow', 'tailHigh'], pz); b.z = KC.damp(b.z || 26, o ? clamp(pz - o.z + 3, 12, 32) : 24, 3, dt);
 			b.root.scale.setScalar(1.35); b.root.rotation.y = 0.55; b.root.position.set(-8.6, -5.5 + b.k * 4.6 + Math.sin(t * 1.6) * 0.25, pz - b.z);
 			const blink = Math.sin(t * 1.1) > 0.97 ? 1 : 0, mad = o && pz - o.z < v * 1.8 ? 0.35 : 0; turn(b.p.lidL, blink * 1.2 + mad); turn(b.p.lidR, blink * 1.2 + mad); turn(b.p.head, Math.sin(t * 1.6) * 0.05, Math.sin(t * 0.8) * 0.1, Math.sin(t * 1.2) * 0.06);
 		}
 		b = B.robot;
-		if (b && b.root.visible) {
+		if (b && !b.own && b.root.visible) {
 			o = ahead(['bot', 'botHigh', 'crystalDrop', 'portal', 'beam'], pz); k = o ? clamp(1 - (pz - o.z - v) / (v * 1.5), 0, 1) : 0;
 			b.root.scale.setScalar(1.05); b.root.rotation.y = Math.sin(t * 0.7) * 0.15 + (b.on ? 0 : t * 9); b.root.position.set(Math.sin(t * 0.9) * 1.2, 2.6 + Math.sin(t * 2) * 0.3 + (1 - b.k) * 10, pz - 27);
 			turn(b.p.armL, -k * 2.2 + Math.sin(t * 3) * 0.12); turn(b.p.armR, -k * 2.2 - Math.sin(t * 3) * 0.12); turn(b.p.head, 0, Math.sin(t * 1.1) * 0.25); turn(b.p.antenna, Math.sin(t * 9) * 0.12);
 		}
 		b = B.monkey;
-		if (b && b.root.visible) {
+		if (b && !b.own && b.root.visible) {
 			b.x = Math.sin(t * 0.7) > 0 ? 5.2 : -5.2; const hop = Math.abs(Math.sin(t * 5)); b.root.scale.setScalar(1.9);
 			b.root.position.set(KC.damp(b.root.position.x, b.x, 4, dt), hop * 0.9 + (1 - b.k) * 8, pz - 19); b.root.rotation.y = b.x > 0 ? -0.35 : 0.35; k = Math.sin(t * 5); turn(b.p.armL, -1.4 - k); turn(b.p.armR, -1.4 + k); turn(b.p.tail, 0, k * 0.4); turn(b.p.head, k * 0.1, Math.sin(t * 2) * 0.2);
 		}
@@ -403,11 +405,12 @@
 	A.gear = (dt, t, s, kid, x, y, z) => {
 		if (!st.ready) return;
 		size = KC.damp(size, s.mod === 'tiny' ? 0.42 : s.mod === 'giant' ? 2.1 : 1, 7, dt); kid.scale.setScalar(size); A.size = size;
-		st.jet.visible = s.mod === 'air'; if (st.jet.visible) { st.jet.position.set(x, y + 0.42, z + 0.24); st.jet.rotation.z = kid.rotation.z; if (Math.random() < 0.8) { KC.FX.flame(x - 0.15, y + 0.2, z + 0.25); KC.FX.flame(x + 0.15, y + 0.2, z + 0.25); } }
+		const dc = st.beasts.dcart; if (dc) { dc.own = true; dc.root.visible = s.mod === 'dcart'; if (dc.root.visible) { dc.root.position.set(x, y, z); dc.root.rotation.set(s.ground ? Math.sin(t * 31) * 0.014 : -0.14, (x - T.laneX(s.lane)) * 0.12, (x - T.laneX(s.lane)) * 0.05 + (s.ground ? Math.sin(t * 27) * 0.012 : 0)); if (s.ground && Math.random() < 0.35) KC.FX.dust(x + (Math.random() < 0.5 ? 0.8 : -0.8), y, z + 0.9, 1); } }
+		st.jet.visible = s.mod === 'air' && !A.level; if (st.jet.visible) { st.jet.position.set(x, y + 0.42, z + 0.24); st.jet.rotation.z = kid.rotation.z; if (Math.random() < 0.8) { KC.FX.flame(x - 0.15, y + 0.2, z + 0.25); KC.FX.flame(x + 0.15, y + 0.2, z + 0.25); } }
 		st.cart.visible = s.mod === 'cart'; if (st.cart.visible) { st.cart.position.set(x, y, z); st.cart.rotation.set(s.ground ? Math.sin(t * 23) * 0.012 : -0.12, 0, (x - s.x) * 0.1); if (s.ground && Math.random() < 0.4) KC.FX.sparkle(x + (Math.random() < 0.5 ? 0.6 : -0.6), -0.4, z + 0.6, 0xffc531); }
 	};
 	A.size = 1;
-	A.gearOff = () => { size = A.size = 1; if (st.ready) st.jet.visible = st.cart.visible = false; };
+	A.gearOff = () => { size = A.size = 1; if (st.ready) { st.jet.visible = st.cart.visible = false; if (st.beasts.dcart) st.beasts.dcart.root.visible = false; } };
 	/* ---------- the little helper: runs beside him and scoops up the coins of its lane ---------- */
 	let help = null;
 	A.helper = (id) => { if (st.buddies) for (const k in st.buddies) st.buddies[k].root.visible = false; help = id && st.buddies && st.buddies[id] ? Object.assign(st.buddies[id], {id, lane: 0, x: -3}) : null; if (help) help.root.visible = true; return !!help; };
@@ -443,7 +446,7 @@
 		for (const k in st.pools) st.pools[k].clear();
 		for (const o of st.obs) drawObs(o, pz, v, t);
 		for (const q of st.quest) if (q.alive && q.z < pz + 8 && q.z > pz - 90) {
-			const y = q.y + Math.sin(t * 3 + q.z) * 0.1, s = 1.25; if (q.kind === 'egg') put('egg', 0, mat(q.x, y - 0.05, q.z, t * 1.8, 0.42)); else if (q.kind === 'fish') put('fish', 0, mat(q.x, y, q.z, t * 1.8, 0.85)); else put(q.kind, 0, mat(q.x, y, q.z, t * 2, s));
+			const y = q.y + Math.sin(t * 3 + q.z) * 0.1, s = 1.25; if (q.kind === 'egg') put('egg', 0, mat(q.x, y - 0.05, q.z, t * 1.8, 0.42)); else if (q.kind === 'gold') { put('gold', 0, mat(q.x, y + 0.1, q.z, t * 1.8, 1.1)); if (Math.random() < 0.3) KC.FX.sparkle(q.x, y - 0.3, q.z, 0xffd23a); } else if (q.kind === 'fish') put('fish', 0, mat(q.x, y, q.z, t * 1.8, 0.85)); else put(q.kind, 0, mat(q.x, y, q.z, t * 2, s));
 			if (Math.random() < 0.12) KC.FX.sparkle(q.x, y - 0.6, q.z, 0xfff0a0);
 		}
 		for (const k in st.pools) st.pools[k].flush();
@@ -452,7 +455,10 @@
 		beasts(dt, t, pz, v || 9);
 		if (st.shake && Math.random() < 0.2) { KC.Cam.kick(0.025); KC.FX.dust((Math.random() - 0.5) * 6, 5, pz - 8 - Math.random() * 10, 2); }
 	};
-	A.sprung = (z) => { for (const o of st.obs) if (o.kind === 'spring' && Math.abs(o.z - z) < 1.5) o.hop = st.t; };
+	A.sprung = (z) => { for (const o of st.obs) if (/^(spring|awning|bigDuck)$/.test(o.kind) && z < o.z + 1.5 && z > o.z - o.len - 0.5) o.hop = st.t; };
+	// he ran over a switch: what it takes away goes, what it brings comes (their drawing reads o.going / o.coming)
+	A.switched = (c) => { c.o.hop = st.t; for (const o of st.obs) { if (o.unless === c.id) o.going = st.t; if (o.when === c.id) o.coming = st.t; } };
+	A.flush = () => { st.marks.length = 0; };
 	A.state = st;
 	A.dispose = () => { for (const k in st.pools) st.pools[k].dispose(); for (const r in st.realms) { for (const k in st.realms[r].pools) st.realms[r].pools[k].dispose(); st.scene.remove(st.realms[r].group); } (st.made || []).forEach((g) => g.dispose()); [st.pits, st.swirl, st.arrows, st.sky].forEach((m) => { if (m) { st.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } }); for (const k in st.beasts) st.scene.remove(st.beasts[k].root); st.pools = {}; st.realms = {}; st.beasts = {}; st.ready = false; };
 })();

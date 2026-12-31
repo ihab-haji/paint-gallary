@@ -46,7 +46,49 @@ window.KC = window.KC || {};
 		const left = !d.list.every((m) => m.done);
 		$('menuDailyDot').hidden = !left;
 		$('dailyDot').hidden = !left;
+		$('advDot').hidden = !!adventure().levels;
 	}
+
+	/* ---------- adventure levels: the poster, its three stars, and how hard to play it ---------- */
+	const PROFILE_ICON = ['paw', 'sneakers', 'skates', 'crown'];
+	const STAR = [['flag', 'st_end'], ['pineapple', 'st_gold'], ['button', 'st_trick']];
+	// three stars, each over the picture of what earns it; n: what to write under them ('2/3')
+	function stars(el, won, n = []) {
+		el.innerHTML = STAR.map((s, i) => '<span class="lv-star' + (won[i] ? ' on' : '') + '">' + icon('star') + '<i>' + icon(s[0]) + (n[i] ? '<b class="num">' + n[i] + '</b>' : '') + '</i></span>').join('');
+		el.setAttribute('aria-label', STAR.map((s, i) => t(s[1]) + (won[i] ? ' ✓' : '') + (n[i] ? ' ' + n[i] : '')).join(', '));
+	}
+	const adventure = () => (KC.Game && KC.Game.adventure ? KC.Game.adventure() : {});
+	R.levels = () => {
+		const L = KC.Levels.list[0]; // shortcut: one finished level, add prev/next (and its poster) here when the second one ships
+		const a = adventure();
+		const rec = (a.levels && a.levels[L.id]) || {stars: []};
+		const hard = KC.Game.profile();
+		UI.levelId = L.id;
+		$('lvName').textContent = t('lv_' + L.id);
+		stars($('lvStars'), rec.stars);
+		$('lvHint').textContent = t('pr_' + hard);
+		const box = $('lvHard');
+		box.innerHTML = '';
+		KC.Levels.PROFILES.forEach((p, i) => {
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.className = 'chip ico';
+			b.setAttribute('role', 'radio');
+			b.setAttribute('aria-checked', String(i === hard));
+			b.setAttribute('aria-label', t('pr_' + i));
+			b.innerHTML = icon(PROFILE_ICON[i]) + '<span class="pips">' + '<i></i>'.repeat(i + 1) + '</span>';
+			b.addEventListener('click', () => {
+				a.profile = i;
+				S().settings.assist = i === 0 && S().settings.assist; // the helping hand always means the gentlest: choosing more turns it off
+				S().save();
+				sfx('select');
+				R.levels();
+				box.children[i].focus({preventScroll: true});
+				bump(box.children[i].querySelector('.ic'));
+			});
+			box.appendChild(b);
+		});
+	};
 
 	/* ---------- daily challenges ---------- */
 	function renderDaily() {
@@ -195,11 +237,11 @@ window.KC = window.KC || {};
 			b.type = 'button';
 			b.setAttribute('role', 'listitem');
 			b.className = 'item ' + st + (x.id === sel ? ' sel' : '');
-			b.setAttribute('aria-label', t('s_' + x.slot) + ', ' + (st === 'locked' ? t('needLevel') + ' ' + x.lvl : st === 'worn' || st === 'owned' ? t(st === 'worn' ? 'takeOff' : 'wear') : x.price));
+			b.setAttribute('aria-label', t('s_' + x.slot) + ', ' + (st === 'locked' ? (x.won ? t('lv_' + x.won) : t('needLevel') + ' ' + x.lvl) : st === 'worn' || st === 'owned' ? t(st === 'worn' ? 'takeOff' : 'wear') : x.price));
 			b.innerHTML =
 				icon('w/' + x.id, 'pic') +
 				(st === 'worn' ? '<i class="tick">' + icon('check') + '</i>' : '') +
-				(st === 'locked' ? '<span class="tag lock">' + icon('lock') + '<b class="num">' + x.lvl + '</b></span>' : '') +
+				(st === 'locked' ? '<span class="tag lock">' + icon('lock') + (x.won ? icon('zone-' + x.won) : '<b class="num">' + x.lvl + '</b>') + '</span>' : '') +
 				(st === 'buy' || st === 'poor' ? '<span class="tag price">' + icon('coin') + '<b class="num">' + fmt(x.price) + '</b></span>' : '');
 			b.addEventListener('click', () => {
 				const was = sel;
@@ -216,8 +258,8 @@ window.KC = window.KC || {};
 		const btn = $('wardAct');
 		btn.className = 'tb tb-md ward-act ' + {worn: 'tb-cream', owned: 'tb-teal', buy: 'tb-yellow', poor: 'tb-yellow poor', locked: 'tb-cream locked'}[st];
 		$('wardActIc').src = 'img/ui/' + {worn: 'close', owned: 'check', buy: 'coin', poor: 'coin', locked: 'lock'}[st] + '.svg';
-		$('wardActTx').textContent = st === 'worn' ? t('takeOff') : st === 'owned' ? t('wear') : st === 'locked' ? t('level') + ' ' + x.lvl : fmt(x.price);
-		btn.setAttribute('aria-label', st === 'buy' || st === 'poor' ? t('buy') + ' ' + x.price + (st === 'poor' ? ', ' + t('needCoins') : '') : st === 'locked' ? t('needLevel') + ' ' + x.lvl : $('wardActTx').textContent);
+		$('wardActTx').textContent = st === 'worn' ? t('takeOff') : st === 'owned' ? t('wear') : st === 'locked' ? (x.won ? t('lv_' + x.won) : t('level') + ' ' + x.lvl) : fmt(x.price);
+		btn.setAttribute('aria-label', st === 'buy' || st === 'poor' ? t('buy') + ' ' + x.price + (st === 'poor' ? ', ' + t('needCoins') : '') : st === 'locked' && !x.won ? t('needLevel') + ' ' + x.lvl : $('wardActTx').textContent);
 	}
 	function act() {
 		const kid = S().kid;
@@ -278,5 +320,5 @@ window.KC = window.KC || {};
 		levelBadge();
 	};
 
-	Object.assign(UI, {tab, levelBadge, renderDaily, renderAlbum, renderMap, renderWardrobe, wardrobeAct: act, sendWardrobe, ZONES, zoneOf});
+	Object.assign(UI, {stars, tab, levelBadge, renderDaily, renderAlbum, renderMap, renderWardrobe, wardrobeAct: act, sendWardrobe, ZONES, zoneOf});
 })();

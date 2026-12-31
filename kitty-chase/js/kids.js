@@ -1,4 +1,5 @@
-/* Kitty Chase: the two heroes. Laith is the supplied model OrbitBoy.glb (orbit.js); Faris is modelled and animated in code here.
+/* Kitty Chase: the two heroes. Laith is the supplied model OrbitBoy.glb and Faris the supplied Fares.glb (orbit.js).
+   Fares.glb is private: where it is missing Faris is the modelled boy of faris.js.
    Plain script. Needs THREE (r187) and orbit.js. Exposes KC.Kids and KC.CharKit (the small character toolkit cat.js reuses).
 
      const kid = KC.Kids.build('laith' | 'faris', {quality: 'high' | 'low'})
@@ -1289,6 +1290,7 @@
 		const sp = SPEC[id];
 		if (!sp) throw new Error('KC.Kids: unknown kid ' + id);
 		if (sp.glb) return KC.Orbit.build();
+		if (id === 'faris' && KC.Fares) return KC.Fares.build();
 		if (id === 'faris' && KC.Faris) return KC.Faris.build(opts);
 		const hi = opts.quality !== 'low';
 		const isF = id === 'faris';
@@ -1973,9 +1975,11 @@
 		return api;
 	}
 
+	if (KC.Fares) SPEC.faris.portrait = '../yalla-fares/private/kitty-chase-face.jpg'; // a picture of the private model stays with it
+
 	KC.Kids = {
 		// resolves when Laith's model is parsed and Faris's face photograph is in its texture (both start loading now, not at the first build)
-		ready: Promise.all([KC.Orbit.ready, KC.Faris ? KC.Faris.ready : faceMap('faris', SPEC.faris.skin).userData.loaded]),
+		ready: Promise.all([KC.Orbit.ready, KC.Fares ? KC.Fares.ready : KC.Faris ? KC.Faris.ready : faceMap('faris', SPEC.faris.skin).userData.loaded]),
 		list: Object.keys(SPEC).map((id) => ({id, color: SPEC[id].color, portrait: SPEC[id].portrait})),
 		states: Object.keys(DEF).concat(Object.keys(ADD)),
 		// what kid.equip() understands: 'type' or 'type-colour'; types maps each type to its default colour

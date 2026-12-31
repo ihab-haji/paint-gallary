@@ -74,7 +74,9 @@ window.KC = window.KC || {};
 		{id: 'a_worlds', icon: 'w-jungle', test: (s) => Object.values(s.adv).some((a) => Object.keys(a.worlds).length >= 3)},
 		{id: 'a_friends', icon: 'egg', test: (s) => Object.values(s.adv).some((a) => a.buddies.length >= 2)},
 		{id: 'a_octo', icon: 'octo', test: (s) => Object.values(s.adv).some((a) => a.bosses.octo)},
-		{id: 'a_robot', icon: 'robot', test: (s) => Object.values(s.adv).some((a) => a.bosses.robot)}
+		{id: 'a_robot', icon: 'robot', test: (s) => Object.values(s.adv).some((a) => a.bosses.robot)},
+		{id: 'a_market', icon: 'zone-market', test: (s) => Object.values(s.adv).some((a) => a.levels && a.levels.market)},
+		{id: 'a_market3', icon: 'pineapple', test: (s) => Object.values(s.adv).some((a) => a.levels && a.levels.market && a.levels.market.stars.every(Boolean))}
 	];
 	const GIFT = [50, 75, 100, 125, 150, 200, 300];
 
@@ -109,7 +111,8 @@ window.KC = window.KC || {};
 		{id: 'shades_gold', slot: 'glasses', price: 900, lvl: 9},
 		{id: 'shoes_gold', slot: 'shoes', price: 1000, lvl: 9},
 		{id: 'cape_purple', slot: 'cape', price: 1200, lvl: 10},
-		{id: 'trail_rainbow', slot: 'trail', price: 1500, lvl: 10}
+		{id: 'trail_rainbow', slot: 'trail', price: 1500, lvl: 10},
+		{id: 'hat_straw', slot: 'hat', price: 0, won: 'market'} // not for sale: the monkey gives it back at the end of that level
 	];
 	const item = (id) => ITEMS.find((x) => x.id === id);
 
@@ -235,7 +238,7 @@ window.KC = window.KC || {};
 			const kid = r.kid || data.kid;
 			const s = data.stats;
 			const before = data.best[kid] || 0;
-			const isBest = r.score > before;
+			const isBest = !r.level && r.score > before; // a level keeps its own best (adv().levels)
 			if (isBest) data.best[kid] = r.score;
 			if (isBest && before > 0) s.records++;
 			data.coins += r.coins || 0;
@@ -244,12 +247,13 @@ window.KC = window.KC || {};
 			s.farthest = Math.max(s.farthest, r.distance || 0);
 			s.mostCoins = Math.max(s.mostCoins, r.coins || 0);
 			s.kidsPlayed[kid] = 1;
-			data.bestDist[kid] = Math.max(data.bestDist[kid] || 0, Math.floor(r.distance || 0));
+			if (!r.level) data.bestDist[kid] = Math.max(data.bestDist[kid] || 0, Math.floor(r.distance || 0));
 			Store.daily();
 			data.daily.list.forEach((m) => {
 				if (!m.done && m.kind === 'distance') bumpDaily(m, Math.max(m.progress, Math.floor(r.distance || 0)) - m.progress);
 			});
-			(data.runs[kid] = data.runs[kid] || []).unshift({score: r.score, coins: r.coins, distance: r.distance, at: Date.now()});
+			data.runs[kid] = data.runs[kid] || [];
+			if (!r.level) data.runs[kid].unshift({score: r.score, coins: r.coins, distance: r.distance, at: Date.now()});
 			data.runs[kid].length = Math.min(data.runs[kid].length, 5);
 			data.missions.list.forEach((m) => {
 				if (m.done || !KIND[m.kind].run) return;
@@ -325,7 +329,7 @@ window.KC = window.KC || {};
 			const x = item(id);
 			if (!x) return 'locked';
 			if (data.owned[id]) return Store.worn(kid)[x.slot] === id ? 'worn' : 'owned';
-			if (levelOf(data.xp).level < x.lvl) return 'locked';
+			if (x.won || levelOf(data.xp).level < x.lvl) return 'locked';
 			return data.coins >= x.price ? 'buy' : 'poor';
 		},
 		worn(kid) {
@@ -343,6 +347,12 @@ window.KC = window.KC || {};
 			Store.wear(id, kid);
 			Store.checkTrophies();
 			return true;
+		},
+		/** a level's own costume, the first time it is finished; the item, or undefined */
+		win(level) {
+			const x = ITEMS.find((i) => i.won === level && !data.owned[i.id]);
+			if (x) data.owned[x.id] = Date.now();
+			return x;
 		},
 		/** put an owned item on (or take it off when it is already on) */
 		wear(id, kid) {

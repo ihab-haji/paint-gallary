@@ -202,6 +202,17 @@ window.KC = window.KC || {};
 			tone(b, t, {f: 320, f1: 90, dur: 0.55, a: 0.03, peak: 0.34, type: 'triangle', vib: [9, 14]});
 			tone(b, t + 0.5, {f: 100, f1: 50, dur: 0.25, peak: 0.4});
 		},
+		// the market's own noises
+		gong(b, t) { [98, 147, 233, 311, 466].forEach((f, i) => tone(b, t, {f, f1: f * 0.985, dur: 2.2 - i * 0.3, a: 0.01, peak: 0.24 - i * 0.035, vib: [5 + i, f * 0.006]})); noise(b, t, {dur: 0.3, f: 1800, q: 0.7, peak: 0.12}); },
+		slip(b, t) { tone(b, t, {f: 700, f1: 1900, dur: 0.24, a: 0.01, peak: 0.18}); tone(b, t + 0.26, {f: 1500, f1: 260, dur: 0.3, peak: 0.16, type: 'triangle'}); },
+		crunch(b, t) { [0, 0.05, 0.11].forEach((d, i) => noise(b, t + d, {dur: 0.12, f: 1300 - i * 300, q: 0.9, peak: 0.3})); tone(b, t, {f: 160, f1: 60, dur: 0.18, peak: 0.34}); [0.12, 0.2, 0.27].forEach((d, i) => tone(b, t + d, {f: 300 + i * 90, f1: 180, dur: 0.07, peak: 0.12})); },
+		creak: (b, t) => tone(b, t, {f: 190, f1: 330, dur: 0.5, a: 0.08, peak: 0.12, type: 'sawtooth', lp: 900, vib: [27, 26]}),
+		splat(b, t) { noise(b, t, {dur: 0.14, type: 'lowpass', f: 1400, f1: 300, peak: 0.3}); tone(b, t, {f: 240, f1: 90, dur: 0.12, peak: 0.2}); },
+		quack: (b, t) => [0, 0.17, 0.32].forEach((d, i) => tone(b, t + d, {f: 430 - i * 25, f1: 300, dur: 0.12, a: 0.01, peak: 0.15, type: 'sawtooth', lp: 1700, lp1: 900})),
+		chicken: (b, t) => [0, 0.12, 0.24, 0.42].forEach((d, i) => tone(b, t + d, {f: i === 3 ? 620 : 480, f1: i === 3 ? 980 : 420, dur: i === 3 ? 0.34 : 0.08, a: 0.01, peak: 0.13, type: 'sawtooth', lp: 1900, vib: i === 3 ? [16, 30] : undefined})),
+		deflate(b, t) { tone(b, t, {f: 420, f1: 110, dur: 1.1, a: 0.02, peak: 0.12, type: 'sawtooth', lp: 1100, lp1: 500, vib: [31, 40]}); noise(b, t, {dur: 1.1, a: 0.03, f: 2600, f1: 900, q: 1.2, peak: 0.16}); },
+		inhale: (b, t) => noise(b, t, {dur: 1, a: 0.85, f: 500, f1: 1900, q: 2.2, peak: 0.3}),
+		sneeze(b, t) { noise(b, t, {dur: 0.5, a: 0.01, f: 2400, f1: 500, q: 0.6, peak: 0.4}); tone(b, t, {f: 620, f1: 240, dur: 0.4, peak: 0.2, type: 'triangle'}); tone(b, t, {f: 120, f1: 50, dur: 0.4, peak: 0.35}); },
 		// the creatures: playful, never frightening
 		monkey: (b, t) => [0, 0.13, 0.26, 0.36, 0.46].forEach((d, i) => tone(b, t + d, {f: 520 + i * 60, f1: 860 + i * 70, dur: 0.1, a: 0.015, peak: 0.13, type: 'sawtooth', lp: 1500, lp1: 2600})),
 		robot: (b, t) => [0, 7, 3, 12, 10].forEach((n, i) => tone(b, t + i * 0.095, {f: mtof(67 + n), dur: 0.085, peak: 0.1, type: 'square', lp: 2200, lp1: 1400})),

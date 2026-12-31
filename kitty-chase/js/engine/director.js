@@ -46,10 +46,13 @@
 	};
 	// a solid thing in lane l at the current z. o overrides the kind's sizes
 	BP.put = function (kind, l, o) {
-		var d = K[kind], q = {}, k, ob, x;
+		var d = K[kind], q = {}, k, ob, x, c;
 		for (k in d) q[k] = d[k]; for (k in o) q[k] = o[k];
 		l = this.L(l); ob = this.obj(kind, l, q); x = T.laneX(l);
-		this.col(ob, {x0: x - q.hw, x1: x + q.hw, y0: q.y0 || 0, y1: q.y1, z1: this.z, z0: this.z - q.len, sm: q.sm});
+		c = this.col(ob, {x0: x - q.hw, x1: x + q.hw, y0: q.y0 || 0, y1: q.y1, z1: this.z, z0: this.z - q.len, sm: q.sm});
+		if (q.bn) c.bn = q.bn;
+		if (q.when) c.when = ob.when = q.when;
+		if (q.unless) c.unless = ob.unless = q.unless;
 		return ob;
 	};
 	// 'x.x' style row of one kind, or a map letter -> kind
@@ -81,7 +84,7 @@
 	BP.trig = function (fx, l, o) {
 		o = o || {}; if (l >= 0) l = this.L(l);
 		var ob = this.obj(fx, l, {len: 0.5}), c = {x0: -9, x1: 9, y1: 0, z1: this.z, z0: this.z - 0.5, fx: fx, lane: l};
-		if (fx === 'push') { c.dir = ob.dir = this.mir ? -o.dir : o.dir; }
+		if (fx === 'push') { c.dir = ob.dir = this.mir ? -o.dir : o.dir; c.low = ob.low = o.low; }
 		if (fx === 'portal') c.to = ob.to = this.L(o.to);
 		this.col(ob, c);
 		return ob;
@@ -95,6 +98,20 @@
 	BP.beam = function (l, lv) { return this.put('beam', l, {len: 0.8, hw: 1.15, y0: BAND[lv][0], y1: BAND[lv][1], k: lv}); };
 	// a note for the engine at the current z: boss phases, chasers, picture hints
 	BP.mark = function (id, o) { var m = {id: id, z: this.z}, k; for (k in o) m[k] = o[k]; this.ch.marks.push(m); return this; };
+	// makes ob's colliders move: f(c, d) with d = metres he still has to run to z (default: ob's near edge)
+	BP.mv = function (ob, f, z) { if (z === undefined) z = ob.z; ob.mv = true; ob.cols.forEach(function (c) { c.bx0 = c.x0; c.bx1 = c.x1; c.mv = function (c, pz) { f(c, pz - z); }; }); return ob; };
+	// a switch in lane l (l < 0: a line over the whole road). Colliders with {when: id} appear and {unless: id} vanish once he runs over it
+	var SW = 0;
+	BP.sw = function (kind, l, raw) {
+		if (l >= 0 && !raw) l = this.L(l);
+		// in the middle of a solver step, so that a lane change on the very line cannot be read two ways
+		var u = this.v * T.LD, z0 = this.ch.z0, id = (SW = SW % 89 + 1) /* under the 97 the solver's state key has room for */, ob; this.z = z0 - (Math.floor((z0 - this.z) / u) + 0.5) * u;
+		ob = this.obj(kind, l, {len: 0.5}); ob.id = id;
+		this.col(ob, {x0: -9, x1: 9, y1: 0, z1: this.z, z0: this.z - 0.5, fx: 'switch', lane: l, id: id});
+		if (!raw) for (u = 0; u < 4; u++) this.ch.coins.push({x: T.laneX(l), y: 0.8, z: this.z + 1 + u * 1.7, alive: true, pull: 0});   // coins lead to it
+		return id;
+	};
+	BP.gold = function (l, y) { l = this.L(l); this.ch.quest.push({kind: 'gold', x: T.laneX(l), y: y, z: this.z, alive: true, ch: this.ch}); return this; };
 	BP.end = function (beats) { this.ch.z1 = Math.min(this.z, this.far) - beats * this.bm; return this.ch; };
 	K.beam = {len: 0.8, hw: 1.15, y1: 1.4};
 
@@ -248,11 +265,15 @@
 		for (i = 0; i < D.list.length; i++) { r -= ws[i]; if (r <= 0 && ws[i] > 0) return D.list[i]; }
 		return null;
 	};
+	DP.ease = function (fresh) { return 1.32 - 0.3 * this.skill + (fresh ? 0.22 : 0) + this.hurt * 0.1; };
+	DP.firstLevel = function () { return 0; };
 	DP.spec = function (c) {
-		var self = this, m = this.mech[c.mech], fresh = !m || m.ok + m.bad < 1, lv = fresh ? 0 : this.level(), ease = 1.32 - 0.3 * this.skill + (fresh ? 0.22 : 0) + this.hurt * 0.1;
+		var self = this, m = this.mech[c.mech], fresh = !m || m.ok + m.bad < 1, lv = fresh ? this.firstLevel() : this.level(), ease = this.ease(fresh), k = this.lead || 1;
 		return {id: c.id, fixed: 1, c: c, fresh: fresh, make: function (z0, v, d, rng) {
 			var b = new Builder(c.id, z0, v, d, rng, ease), ch;
-			b.gap(fresh ? 3.2 : 2.2); c.fn(b, lv); ch = b.end(1.3);
+			b.gap((fresh ? 3.2 : 2.2) * k); c.fn(b, lv); ch = b.end(1.3 * k);
+			// a ride goes on from chunk to chunk: its zone is the whole chunk (the first one: from where he jumps in)
+			if (c.ride) { ch.mod = c.ride; b.z = c.first ? z0 - b.bm * 1.6 : z0 + 0.4; b.zone(c.ride, b.z - ch.z1 + 0.4); }
 			ch.mech = c.mech; ch.fresh = fresh; ch.boss = c.boss || 0; ch.lv = lv; ch.realm = self.realm;
 			return ch;
 		}};
@@ -310,6 +331,6 @@
 		else if (what === 'hit') { this.skill = clamp(this.skill - 0.045, 0, 1); this.hurt = Math.min(2, this.hurt + 1); if (m) m.bad++; }
 		else if (what === 'close') this.skill = clamp(this.skill - 0.003, 0, 1);
 	};
-	D.Builder = Builder;
+	D.Builder = Builder; D.walk = walk; D.not = not; D.cells = cells; D.each = each;
 	void P; void LW; void FORK;
 })(typeof window !== 'undefined' ? window : globalThis);

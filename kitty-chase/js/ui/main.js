@@ -104,16 +104,19 @@ window.KC = window.KC || {};
 
 	/* ---------- the run ---------- */
 	let run = null; // {coins, before: missions snapshot}
+	let level = null; // the adventure level being played; null: the endless chase
 
-	function play() {
+	function play(id) {
+		level = id || null;
 		call(A(), 'unlock');
 		call(A(), 'music', 'run');
 		call(A(), 'sfx', 'go');
 		UI.show('hud');
-		KC.HUD.start();
+		KC.HUD.start(level);
 		if (G()) {
 			UI.mode = 'run';
 			call(G(), 'setKid', S.kid);
+			call(G(), 'setLevel', level);
 			call(G(), 'start');
 		}
 	}
@@ -125,7 +128,7 @@ window.KC = window.KC || {};
 			UI.mode = 'menu';
 		}
 		call(A(), 'resume');
-		play();
+		play(level);
 	}
 
 	function pause() {
@@ -223,27 +226,35 @@ window.KC = window.KC || {};
 	bus.on('questDone', (d) => d.buddy !== 'cat' && found(d.buddy, UI.t('b_name_' + d.buddy)));
 	bus.on('boss', (d) => d.win && d.id !== 'dino' && G().adventure().bosses[d.id] === 1 && found(d.id, UI.t('a_' + d.id)));
 
-	bus.on('gameover', (d) => {
+	bus.on('gameover', ended);
+	bus.on('level', (d) => d.state === 'done' && ended(Object.assign({distance: G().stats.distance, level: d.id}, d)));
+	function ended(d) {
 		d = d || {};
 		const kid = d.kid || S.kid;
 		const score = Math.floor(d.score || 0);
-		const res = S.recordRun({kid, score, coins: d.coins || 0, distance: Math.floor(d.distance || 0)});
+		const res = S.recordRun({kid, score, coins: d.coins || 0, distance: Math.floor(d.distance || 0), level: d.level});
 		const r = run || {missions: 0, surprises: 0, zones: 0, catches: 0, stickers: []};
 		// XP: every run moves the level bar; missions, surprises, new places and catching the kitty move it more
-		const xp = Math.round((d.distance || 0) / 4 + (d.coins || 0) + r.missions * 60 + r.surprises * 20 + r.zones * 40 + r.catches * 50 + 10);
+		const xp = Math.round((d.distance || 0) / 4 + (d.coins || 0) / (d.level ? 3 : 1) + r.missions * 60 + r.surprises * 20 + r.zones * 40 + r.catches * 50 + (d.n || 0) * 60 + 10);
 		const before = S.level();
 		const lv = S.addXP(xp);
 		lv.before = before;
 		lv.xp = xp;
 		lv.stickers = r.stickers.slice();
 		lv.finds = r.finds || [];
+		const prize = d.level && S.win(d.level);
+		if (prize) {
+			S.wear(prize.id, kid);
+			lv.unlocks.push(prize);
+		}
 		run = null;
 		KC.HUD.stop();
 		call(A(), 'music', 'over');
 		const isBest = score > 0 && (d.newBest || res.isBest);
 		// let the kid's cuddle with the cat start before the board slides up
-		setTimeout(() => showOver(score, d, isBest, kid, lv), reducedMotion.matches ? 300 : 1300);
-	});
+		// (a finished level first plays its ending: the monkey gives the hat back)
+		setTimeout(() => showOver(score, d, isBest, kid, lv), d.level ? 4600 : reducedMotion.matches ? 300 : 1300);
+	}
 
 	// the XP bar fills; on a level up the star pops and what it opened shows below with the new stickers
 	function showXP(lv) {
@@ -299,7 +310,13 @@ window.KC = window.KC || {};
 		$('finalScore').textContent = '0';
 		$('overCoins').textContent = UI.fmt(d.coins);
 		$('overDist').textContent = UI.fmt(d.distance);
-		$('overBest').textContent = UI.fmt(S.bestFor(kid));
+		const rec = d.level && G().adventure().levels[d.level];
+		$('overBest').textContent = UI.fmt(rec ? rec.best : S.bestFor(kid));
+		$('overWord').textContent = UI.t(rec ? 'levelWon' : 'greatRun');
+		$('overStars').hidden = !rec;
+		$('over').classList.toggle('level', !!rec);
+		if (rec) UI.stars($('overStars'), d.stars, ['', d.golds + '/3', Math.min(d.tricks, d.need) + '/' + d.need]);
+		$('harderBtn').hidden = !(rec && d.n === 3 && G().profile() < 3);
 		const list = $('overMissions');
 		list.innerHTML = '';
 		S.missions.list.forEach((m) => list.appendChild(UI.missionChip(m)));
@@ -347,9 +364,19 @@ window.KC = window.KC || {};
 		}
 	});
 
+	// his close-up (a tap on the hero): the buttons step aside, the next tap is for him
+	KC.bus.on('face', (d) => document.body.classList.toggle('face', d.on));
+
 	/* ---------- buttons ---------- */
 	const ACT = {
 		play,
+		levels: () => UI.show('levels'),
+		goLevel: () => play(UI.levelId),
+		harder() {
+			G().adventure().profile = G().profile() + 1;
+			S.save();
+			replay();
+		},
 		again: replay,
 		restart: replay,
 		home,
@@ -479,7 +506,7 @@ window.KC = window.KC || {};
 	document.addEventListener('keydown', (e) => {
 		const s = UI.screen;
 		if (e.key === 'Enter' && !e.repeat) {
-			const act = {menu: 'play', over: 'again', heroes: 'pickKid', pause: 'resume'}[s];
+			const act = {menu: 'play', levels: 'goLevel', over: 'again', heroes: 'pickKid', pause: 'resume'}[s];
 			// a focused button handles Enter itself
 			if (act && !(document.activeElement && document.activeElement.closest('button, input'))) {
 				e.preventDefault();
@@ -490,7 +517,7 @@ window.KC = window.KC || {};
 			setTimeout(() => {
 				if (UI.screen === 'hud') pause();
 				else if (UI.screen === 'pause') resume();
-				else if (['heroes', 'missions', 'trophies', 'rewards', 'family', 'settings', 'confirm', 'wardrobe'].includes(UI.screen)) UI.back();
+				else if (['heroes', 'missions', 'trophies', 'rewards', 'family', 'settings', 'confirm', 'wardrobe', 'levels'].includes(UI.screen)) UI.back();
 			}, 0);
 		} else if (s === 'heroes' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
 			UI.stepKid(e.key === 'ArrowLeft' ? -1 : 1);

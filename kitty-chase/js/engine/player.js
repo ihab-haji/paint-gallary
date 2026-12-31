@@ -67,6 +67,16 @@
 		else if (s.slide > 0) { emit('slide'); sfx('slide'); }
 		return true;
 	};
+	// what happened at a trigger he ran over
+	var EV = {
+		spring: function (s) { sfx('spring'); KC.FX.dust(s.x, 0, s.z, 6); KC.Adventure.sprung(s.z); },
+		bounce: function (s) { sfx('spring'); KC.FX.dust(s.x, s.y, s.z, 5); KC.Adventure.sprung(s.z); if (PL.kid) PL.kid.play('jump'); },
+		push: function (s) { sfx('wind'); leanD = s.lane > s.prev ? 1 : -1; leanT = 0.35; },
+		slip: function (s) { sfx('slip'); leanD = s.lane > s.prev ? 1 : -1; leanT = 0.45; s.evc.o.hid = true; KC.FX.dust(s.x, 0, s.z, 5); if (PL.kid) { PL.kid.play('stumble'); PL.anim = 'stumble'; PL.lock = 0.5; } },
+		switch: function (s) { KC.Adventure.switched(s.evc); if (PL.onSwitch) PL.onSwitch(s.evc.o); },
+		portal: function (s, v) { sfx('portal'); KC.FX.power(s.x, s.y + 0.7, s.z, 0x7ae0ff, -v); }
+	};
+	PL.onSwitch = null;
 	function jumped() { emit('jump'); sfx(PL.s.sj ? 'superJump' : 'jump'); KC.FX.dust(PL.s.x, PL.s.y, PL.s.z, 3); }
 
 	// would the runner, as he is now, run into c?
@@ -84,7 +94,7 @@
 			return;
 		}
 		for (i = 0; i < n; i++) {
-			c = near[i]; if (c.ramp || c.fx || c.pit || c.plat || c.beh) continue;
+			c = near[i]; if (c.ramp || c.fx || c.pit || c.plat || c.beh || T.out(c, s)) continue;
 			d = s.z - P.halfD - (c.z1 + c.off);
 			if (d >= 0 && d < (v + c.o.vz) * 0.16 && blocks(c, s)) { PL.threat = c; return; }
 		}
@@ -97,7 +107,7 @@
 		else for (k = 0, l = -1; k < 2 && l < 0; k++) {
 			q = s.lane + (k ? 1 : -1) * (s.lane === 2 ? -1 : 1); if (q < 0 || q > 2) continue;
 			lx = T.laneX(q); free = true;
-			for (i = 0; i < cols.length && free; i++) { c = cols[i]; if (!c.dead && lx > c.x0 && lx < c.x1 && c.z1 + c.off > s.z - 8 && c.z0 + c.off < s.z + 1.5 && c.y0 === 0 && c.y1 > s.y + P.stepTol) free = false; }
+			for (i = 0; i < cols.length && free; i++) { c = cols[i]; if (!c.dead && !c.fx && !T.out(c, s) && lx > c.x0 && lx < c.x1 && c.z1 + c.off > s.z - 8 && c.z0 + c.off < s.z + 1.5 && c.y0 === 0 && c.y1 > s.y + P.stepTol) free = false; }
 			if (free) l = q;
 		}
 		if (l >= 0 && l !== s.lane) { s.prev = s.lane; s.lane = l; s.x0 = s.x; s.lt = 0; leanD = l > s.prev ? 1 : -1; leanT = 0.3; }
@@ -131,7 +141,7 @@
 		if (PL.rescue > 0) PL.rescue -= dt;
 		if (PL.hearts < PL.max && (PL.healT = (PL.healT || 0) + dt) > HEAL) { PL.healT = 0; PL.hearts++; emit('heart', {n: PL.hearts}); sfx('heart'); }
 		if (s.ev) {
-			if (s.ev === 'spring') { sfx('spring'); KC.FX.dust(s.x, 0, s.z, 6); KC.Adventure.sprung(s.z); } else if (s.ev === 'push') { sfx('wind'); leanD = s.lane > s.prev ? 1 : -1; leanT = 0.35; } else { sfx('portal'); KC.FX.power(s.x, s.y + 0.7, s.z, 0x7ae0ff, -v); }
+			if (EV[s.ev]) EV[s.ev](s, v);
 			emit('trigger', {id: s.ev}); s.ev = '';
 		}
 		if (s.mod !== PL.mod) { sfx(s.mod === 'tiny' ? 'shrink' : s.mod === 'giant' ? 'grow' : s.mod === 'air' ? 'boost' : s.mod ? 'superJump' : 'powerEnd'); KC.FX.power(s.x, s.y + 0.8, s.z, s.mod ? 0xffd23a : 0xffffff, -v); emit('mod', {id: s.mod, was: PL.mod}); PL.mod = s.mod; PL.anim = ''; }
@@ -162,8 +172,8 @@
 		if (landT > 0) landT -= dt;
 		kid.setLean(leanT > 0 ? leanD * Math.min(1, leanT / 0.12) : 0);
 		kid.setSpeed(1 + (PL.v - 9) / 11 * 0.8);
-		if (s.mod === 'cart') kid.root.position.y += 0.34;
-		want = PL.fly || s.mod === 'air' ? 'fly' : s.mod === 'cart' && s.ground && !(s.slide > 0) ? 'idle' : !s.ground ? (s.vy > 0 ? 'jump' : 'fall') : s.slide > 0 ? 'slide' : 'run';
+		if (s.mod === 'cart' || s.mod === 'dcart') kid.root.position.y += 0.34;
+		want = PL.fly || s.mod === 'air' ? 'fly' : (s.mod === 'cart' || s.mod === 'dcart') && s.ground && !(s.slide > 0) ? 'idle' : !s.ground ? (s.vy > 0 ? 'jump' : 'fall') : s.slide > 0 ? 'slide' : 'run';
 		kid.setGrounded(s.ground);
 		if (want === 'run' && (PL.lock > 0 || landT > 0)) return;   // let the stumble / the landing play out
 		if (want !== PL.anim) { kid.play(want); PL.anim = want; }

@@ -5,7 +5,7 @@ Do not edit them by hand.
 
 | Pack | Built from |
 |---|---|
-| `town` `props` `bay` `nature` `street` `realms` | `tools/blender/kit/<name>.py` (`bay` comes out of `props.py`), then `tools/pack/pack.mjs glb … --keep-attributes --uv32` |
+| `town` `props` `bay` `nature` `street` `realms` `market` | `tools/blender/kit/<name>.py` (`bay` comes out of `props.py`), then `tools/pack/pack.mjs glb … --keep-attributes --uv32` |
 | `town_alb` `town_nrm` `ground_alb` `ground_nrm` `leaves` | `tools/textures/make_textures.py`, `make_leaves.py`, then `pack.mjs ktx` |
 | `clouds` `env` | `tools/textures/make_sky.py`, then `pack.mjs raw` |
 | `faris` `cat` | `tools/blender/build_faris.py`, `build_cat.py`, then `pack.mjs glb` |

@@ -224,7 +224,8 @@
 	// districts, in the story order of Track.ZONES: seven blocks each
 	var ZPAT = {quay: ['quay', 'quay', 'plaza', 'quay', 'quay', 'plaza', 'quay'], oldtown: ['old', 'gate', 'old', 'old', 'gate', 'old', 'old'], canal: ['bridge', 'garden', 'bridge', 'garden', 'bridge', 'garden', 'bridge'],
 		beach: ['beach', 'beach', 'beach', 'beach', 'beach', 'beach', 'beach'], lighthouse: ['point', 'point', 'mill', 'light', 'point', 'point', 'mill'], market: ['market', 'market', 'square', 'market', 'market', 'square', 'market']};
-	function kindAt(i) { var Z = KC.Track.ZONES, k; if (i < 0) return 'quay'; k = ZPAT[Z[((i / 7) | 0) % Z.length]][i % 7] || 'quay'; return R[k] ? k : 'quay'; }
+	W.home = null;   // a level's own stretch of town: these blocks over and over (set it before W.reset)
+	function kindAt(i) { var Z = KC.Track.ZONES, k; if (W.home) return W.home[(i < 0 ? 0 : i) % W.home.length]; if (i < 0) return 'quay'; k = ZPAT[Z[((i / 7) | 0) % Z.length]][i % 7] || 'quay'; return R[k] ? k : 'quay'; }
 
 	/* ---------- streaming ---------- */
 	function fill(i) {

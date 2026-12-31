@@ -36,15 +36,18 @@
 	var S = T.Sim = {mx: 0, my: 0, mz: 0};   // extra safety margins the solver adds so its paths hold in the real game at any frame timing
 	S.make = function (lane, z) {
 		return {lane: lane, prev: lane, x: laneX(lane), x0: laneX(lane), lt: 1, y: 0, vy: 0, ground: true, slide: 0, coy: 0, jbuf: 0, sbuf: 0,
-			z: z || 0, sj: false, floor: 0, hit: null, side: false, landed: false, smash: null, jumped: false, mod: '', air: false, lvl: 0, ev: ''};
+			z: z || 0, sj: false, sw: 0, floor: 0, hit: null, side: false, landed: false, smash: null, jumped: false, mod: '', air: false, lvl: 0, ev: ''};
 	};
 	S.copy = function (a, b) {
 		b = b || {};
 		b.lane = a.lane; b.prev = a.prev; b.x = a.x; b.x0 = a.x0; b.lt = a.lt; b.y = a.y; b.vy = a.vy; b.ground = a.ground; b.slide = a.slide;
-		b.coy = a.coy; b.jbuf = a.jbuf; b.sbuf = a.sbuf; b.z = a.z; b.sj = a.sj; b.floor = a.floor; b.hit = null; b.side = false; b.landed = false;
+		b.coy = a.coy; b.jbuf = a.jbuf; b.sbuf = a.sbuf; b.z = a.z; b.sj = a.sj; b.sw = a.sw; b.floor = a.floor; b.hit = null; b.side = false; b.landed = false;
 		b.smash = null; b.jumped = false; b.mod = a.mod; b.air = a.air; b.lvl = a.lvl; b.ev = '';
 		return b;
 	};
+	// a collider that a switch puts there (when) or takes away (unless): s.sw is the last switch he set off
+	function out(c, s) { return (c.when && c.when !== s.sw) || (c.unless && c.unless === s.sw); }
+	T.out = out;
 	function jump(s) { s.vy = (s.sj ? P.superV : P.jumpV) * (s.mod === 'tiny' ? 0.72 : 1); s.ground = false; s.slide = 0; s.coy = 0; s.jbuf = 0; s.jumped = true; }
 	// a: 'L' | 'R' | 'J' | 'S'. Returns true when the move happened now (a jump in the air is buffered and returns false).
 	S.act = function (s, a) {
@@ -77,7 +80,7 @@
 	};
 	// mode 0 normal, 1 ghost (hits ignored: stumble grace), 2 boost (smash small things, hop onto big ones), 3 flying (no ground, no hits)
 	S.step = function (s, dt, v, cols, n, mode) {
-		var i, c, k, e, h, top, q, cz0, cz1, floor = 0, mx = S.mx, my = S.my, mz = S.mz, zp = s.z, mod = '', pit = null, tiny, gr, hw;
+		var i, c, k, e, h, top, q, cz0, cz1, floor = 0, bn = 0, mx = S.mx, my = S.my, mz = S.mz, zp = s.z, mod = '', pit = null, tiny, gr, hw;
 		s.hit = null; s.side = false; s.landed = false; s.smash = null; s.jumped = false; s.ev = '';
 		if (s.lt < P.laneT) {
 			s.lt += dt; k = s.lt / P.laneT; if (k > 1) k = 1;
@@ -89,13 +92,14 @@
 		// special colliders: zones change how he moves while he is inside; triggers act once, as he crosses their near edge in their lane
 		for (i = 0; i < n; i++) {
 			c = cols[i];
-			if (!c.fx || c.dead) continue;
+			if (!c.fx || c.dead || out(c, s)) continue;
 			if (c.fx === 'zone') { if (s.z <= c.z1 && s.z > c.z0) mod = c.mod; continue; }
 			if (!(zp > c.z1 && s.z <= c.z1) || (c.lane >= 0 && c.lane !== s.lane)) continue;
-			if (c.fx === 'push') {   // a gust: one lane sideways, unless he ducks under it
+			if (c.fx === 'push') {   // a gust: one lane sideways, unless he ducks under it (low: a banana peel, unless he hops over it)
 				k = s.lane + c.dir;
-				if (s.slide <= 0 && k >= 0 && k <= 2) { s.prev = s.lane; s.lane = k; s.x0 = s.x; s.lt = 0; s.ev = 'push'; }
+				if ((c.low ? s.y < 0.3 + my : s.slide <= 0) && k >= 0 && k <= 2) { s.prev = s.lane; s.lane = k; s.x0 = s.x; s.lt = 0; s.ev = c.low ? 'slip' : 'push'; s.evc = c; }
 			} else if (c.fx === 'spring') { if (s.y < 0.5) { s.vy = P.springV; s.ground = false; s.slide = 0; s.coy = 0; s.ev = 'spring'; } }
+			else if (c.fx === 'switch') { s.sw = c.id; s.ev = 'switch'; s.evc = c; }
 			else if (c.fx === 'portal') { s.lane = s.prev = c.to; s.x = s.x0 = laneX(c.to); s.lt = P.laneT; s.ev = 'portal'; }
 		}
 		if (mod !== s.mod) { if (mod === 'giant') s.slide = 0; s.mod = mod; }
@@ -106,7 +110,7 @@
 			e = P.air[s.lvl] - s.y; k = P.airV * dt; s.y += e > k ? k : e < -k ? -k : e; s.vy = 0; s.floor = 0;
 			for (i = 0; i < n; i++) {
 				c = cols[i];
-				if (c.dead || c.fx || c.pit || c.plat || mode === 1 || (c.beh && !c.off)) continue;
+				if (c.dead || c.fx || c.pit || c.plat || mode === 1 || (c.beh && !c.off) || out(c, s)) continue;
 				if (s.z + P.halfD + mz < c.z0 + c.off || s.z - P.halfD - mz > c.z1 + c.off || s.x + P.halfW + mx < c.x0 || s.x - P.halfW - mx > c.x1) continue;
 				if (s.y + P.airH > c.y0 - my && s.y < c.y1 + my) { if (mode === 2) s.smash = c; else s.hit = c; }
 			}
@@ -122,12 +126,12 @@
 		var px0 = s.x - hw - mx, px1 = s.x + hw + mx, pz0 = s.z - P.halfD - mz, pz1 = s.z + P.halfD + mz;
 		for (i = 0; i < n; i++) {
 			c = cols[i];
-			if (c.dead || c.fx || (c.beh && !c.off)) continue;
+			if (c.dead || c.fx || (c.beh && !c.off) || out(c, s)) continue;
 			cz0 = c.z0 + c.off; cz1 = c.z1 + c.off;
 			if (c.pit) { if (s.z < cz1 + mz && s.z > cz0 - mz && s.x > c.x0 && s.x < c.x1) pit = c; continue; }
 			// something that carries him over a pit counts only where it surely does (the solver's margins shrink it)
-			if (c.plat) { if (s.z < cz1 + P.halfD - mz && s.z > cz0 - P.halfD + mz && s.x > c.x0 && s.x < c.x1 && s.y >= c.y1 - P.stepTol && c.y1 > floor) floor = c.y1; continue; }
-			if (mod === 'giant' && c.sm) { if (pz1 >= cz0 && pz0 <= cz1 && px1 >= c.x0 && px0 <= c.x1 && s.y < c.y1) s.smash = c; continue; }
+			if (c.plat) { if (s.z < cz1 + P.halfD - mz && s.z > cz0 - P.halfD + mz && s.x > c.x0 && s.x < c.x1 && s.y >= c.y1 - P.stepTol && c.y1 > floor) { floor = c.y1; bn = 0; } continue; }
+			if ((mod === 'giant' || mod === 'dcart') && c.sm) { if (pz1 >= cz0 && pz0 <= cz1 && px1 >= c.x0 && px0 <= c.x1 && s.y < c.y1) s.smash = c; continue; }
 			if (pz1 < cz0 || pz0 > cz1 || px1 < c.x0 || px0 > c.x1) continue;
 			if (c.y0 > 0) {
 				if (s.y + h > c.y0 - my && s.y < c.y1) { if (mode === 2) s.smash = c; else if (mode !== 1) s.hit = c; }
@@ -136,7 +140,7 @@
 			top = c.y1;
 			if (c.ramp) { q = (cz1 - pz0 - mz) / (cz1 - cz0); top = c.y1 * (q < 0 ? 0 : q > 1 ? 1 : q); }
 			// (with the solver's margins a top holds him a little less far than it really does, so its paths never jump off too late)
-			if (s.y >= top - P.stepTol + (c.ramp ? 0 : my)) { if (top > floor && (c.ramp || c.rmp || !mz || (s.z < cz1 + P.halfD - mz && s.z > cz0 - P.halfD + mz))) floor = top; }
+			if (s.y >= top - P.stepTol + (c.ramp ? 0 : my)) { if (top > floor && (c.ramp || c.rmp || !mz || (s.z < cz1 + P.halfD - mz && s.z > cz0 - P.halfD + mz))) { floor = top; bn = c.bn || 0; } }
 			else if (mode === 2) { if (c.sm) s.smash = c; else if (top > floor) floor = top; }
 			else if (mode !== 1) s.hit = c;
 		}
@@ -146,6 +150,8 @@
 			s.y += (floor - s.y) * Math.min(1, 16 * dt);
 			if (floor - s.y < 0.02) s.y = floor;
 			s.vy = 0; s.ground = true;
+		} else if (bn && s.y <= floor && (s.ground || s.vy <= 0)) {   // a stretched awning: up again
+			s.y = floor; s.vy = bn; s.ground = false; s.slide = s.coy = s.jbuf = s.sbuf = 0; s.ev = 'bounce';
 		} else if (s.ground) {
 			if (floor < s.y - 0.001) {
 				if (s.y - floor < 0.3 && !pit) s.y = floor;
@@ -279,20 +285,22 @@
 			c = cols[i]; o = c.o;
 			if (c.dead) continue;
 			res.push({x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1, z0: c.z0, z1: c.z1, off: c.off, off0: c.off, ramp: c.ramp, sm: c.sm, dead: false, rmp: c.rmp,
-				fx: c.fx, mod: c.mod, lane: c.lane, dir: c.dir, to: c.to, pit: c.pit, plat: c.plat, beh: c.beh, vz: o ? o.vz : 0, tAct: o && o.vz ? (o.act ? 0 : (zNow - o.zAct) / v) : 0});
+				fx: c.fx, mod: c.mod, lane: c.lane, dir: c.dir, to: c.to, pit: c.pit, plat: c.plat, beh: c.beh, when: c.when, unless: c.unless, id: c.id, low: c.low, bn: c.bn, mv: c.mv, bx0: c.bx0, bx1: c.bx1, vz: o ? o.vz : 0, tAct: o && o.vz ? (o.act ? 0 : (zNow - o.zAct) / v) : 0});
 		}
 		return res;
 	}
-	T.cloneCols = cloneCols;
-	function setOff(c, t) { c.off = c.vz ? c.off0 + c.vz * Math.max(0, t - c.tAct) : c.off0; }
+	T.cloneCols = cloneCols; T.setOff = setOff;
+	// mv(c, z): a mover puts its collider where it belongs while the runner is at z, so the game, the solver and the bot always agree
+	function setOff(c, t, z) { c.off = c.vz ? c.off0 + c.vz * Math.max(0, t - c.tAct) : c.off0; if (c.mv) c.mv(c, z); }
 
 	/* ---------- Solver: layered search over (lane, lane-change phase, height, slide) with the real Sim.
 	   Every state in a layer shares the same time and z, so it is a small exact DP. mask says which start lanes reach a state. ---------- */
 	function keyOf(s) {
 		var done = s.lt >= P.laneT, ltq = done ? 3 : Math.min(2, Math.round(s.lt / LD));
 		var sq = s.slide > 0 ? Math.min(15, Math.ceil(s.slide / LD - 1e-6)) : 0;
-		if (s.air) return -((((s.lane * 3 + (done ? s.lane : s.prev)) * 4 + ltq) * 3 + s.lvl) * 1000 + Math.round(s.y * 50)) - 1;
-		return ((((((s.lane * 3 + (done ? s.lane : s.prev)) * 4 + ltq) * 2 + (s.ground ? 1 : 0)) * 16 + sq) * 2 + (s.coy > 0 ? 1 : 0)) * 1000
+		var sw = (s.sw % 97) * 1e11;
+		if (s.air) return -sw - ((((s.lane * 3 + (done ? s.lane : s.prev)) * 4 + ltq) * 3 + s.lvl) * 1000 + Math.round(s.y * 50)) - 1;
+		return sw + ((((((s.lane * 3 + (done ? s.lane : s.prev)) * 4 + ltq) * 2 + (s.ground ? 1 : 0)) * 16 + sq) * 2 + (s.coy > 0 ? 1 : 0)) * 1000
 			+ Math.round(s.y * 50)) * 1000 + Math.round((s.vy + 40) * 10);
 	}
 	function Solver(cols, o) {
@@ -310,7 +318,7 @@
 		if (s.air) return 0;
 		for (i = 0; i < cols.length; i++) {
 			c = cols[i];
-			if (c.ramp || c.rmp || c.fx || c.plat || c.vz < 0 || (c.pit && s.y > 0.1) || (s.mod === 'giant' && c.sm) || lx < c.x0 || lx > c.x1) continue;
+			if (c.ramp || c.rmp || c.fx || c.plat || c.vz < 0 || out(c, s) || (c.pit && s.y > 0.1) || ((s.mod === 'giant' || s.mod === 'dcart') && c.sm) || lx < c.x0 || lx > c.x1) continue;
 			d = s.z - (c.z1 + c.off);
 			if (d < 0) continue;
 			var low = c.y0 > 0 || c.y1 < 1 || c.y1 - s.y < 1.3;
@@ -322,7 +330,7 @@
 	Solver.prototype.stepLayer = function () {
 		var v = this.v, cols = this.cols, L = this.layer, cs = [], i, j, k, n, c, nd, s, tj, zj, busy = false;
 		var zA = this.z + 2, zB = this.z - v * 1.2;
-		for (i = 0; i < cols.length; i++) { c = cols[i]; setOff(c, this.t); if (c.beh && c.off || c.z1 + c.off + c.vz * 1.2 > zB && c.z0 + c.off < zA) busy = true; }
+		for (i = 0; i < cols.length; i++) { c = cols[i]; setOff(c, this.t, this.z); if (c.mv || c.beh && c.off || c.z1 + c.off + c.vz * 1.2 > zB && c.z0 + c.off < zA) busy = true; }
 		for (i = 0; i < L.length; i++) {
 			nd = L[i]; s = nd.s;
 			cs.push(cand(nd, null));
@@ -339,7 +347,7 @@
 		S.mx = 0.3; S.my = 0.1; S.mz = 0.08 + (v + 7) * DT * 0.5;
 		for (j = 0; j < NSUB; j++) {
 			tj = this.t + (j + 1) * DT; zj = this.z - v * (j + 1) * DT; n = 0;
-			for (i = 0; i < cols.length; i++) { c = cols[i]; setOff(c, tj); if (c.z1 + c.off > zj - 1.2 && c.z0 + c.off < zj + 1.2) this.near[n++] = c; }
+			for (i = 0; i < cols.length; i++) { c = cols[i]; setOff(c, tj, zj); if (c.z1 + c.off > zj - 1.2 && c.z0 + c.off < zj + 1.2) this.near[n++] = c; }
 			for (k = 0; k < cs.length; k++) { c = cs[k]; if (c.dead) continue; S.step(c.s, DT, v, this.near, n, 0); if (c.s.hit) c.dead = true; }
 		}
 		S.mx = 0; S.my = 0; S.mz = 0;
@@ -383,7 +391,7 @@
 		while (s.z > z1) {
 			while (ai < acts.length && acts[ai].li * LD <= step * dt + 1e-9) { S.act(s, acts[ai].a); ai++; }
 			step++; t = step * dt; n = 0;
-			for (i = 0; i < cols.length; i++) { c = cols[i]; setOff(c, t); if (c.z1 + c.off > s.z - 3 && c.z0 + c.off < s.z + 3) near[n++] = c; }
+			for (i = 0; i < cols.length; i++) { c = cols[i]; setOff(c, t, s.z); if (c.z1 + c.off > s.z - 3 && c.z0 + c.off < s.z + 3) near[n++] = c; }
 			S.step(s, dt, v, near, n, 0);
 			if (s.hit) return false;
 			if (cb) cb(s, t);
@@ -438,7 +446,7 @@
 	function Run(o) {
 		o = o || {};
 		this.rng = KC.rand(o.seed === undefined ? 1 : o.seed);
-		this.chunks = []; this.cols = []; this.movers = [];
+		this.chunks = []; this.cols = []; this.movers = []; this.mvs = [];
 		this.zGen = o.z0 === undefined ? -8 : o.z0; this.coinLane = 1; this.lastId = ''; this.job = null; this.tries = 0;
 		this.power = o.power !== false; this.nextPower = 150 + this.rng() * 90; this.lastPower = ''; this.forcePower = o.forcePower || null;
 		this.bonus = false; this.script = o.tutorial ? ['intro', 'tut'] : ['intro'];
@@ -449,7 +457,7 @@
 		this.fixedV = o.fixedV || 0; this.only = o.only || null;
 		this.dir = o.director || null; this.hold = false; this.tight = 0;   // director: decides what comes next (js/engine/director.js); hold: waiting for the player's choice of road
 		this.onSpawn = o.onSpawn || null; this.onDespawn = o.onDespawn || null;
-		this.count = 0; this.rejects = 0; this.rejected = {};
+		this.count = 0; this.near = 70; this.rejects = 0;   // near: this close to the end of the road the next chunk is solved at once, whatever it costs this.rejected = {};
 	}
 	var GAP = {letter: [230, 40], gem: [330, 260], gift: [480, 320], fish: [700, 300], sticker: [1500, 1000]};
 	Run.prototype.due = function (d) {
@@ -528,7 +536,7 @@
 			if (this.surprises && this.rng() < 0.4) ch.items.push({kind: 'gem', id: (this.rng() * 3) | 0, x: o.x, y: o.h + 1.0, z: o.z - o.len + 0.9, alive: true, ch: ch});
 		}
 		this.zGen = ch.z1; this.chunks.push(ch); this.count++;
-		for (i = 0; i < ch.cols.length; i++) this.cols.push(ch.cols[i]);
+		for (i = 0; i < ch.cols.length; i++) { this.cols.push(ch.cols[i]); if (ch.cols[i].mv) this.mvs.push(ch.cols[i]); }
 		for (i = 0; i < ch.obs.length; i++) if (ch.obs[i].vz) this.movers.push(ch.obs[i]);
 		if (this.dir) this.dir.laid(job.t, ch, this);
 		if (this.onSpawn) this.onSpawn(ch);
@@ -539,7 +547,7 @@
 		var i, j, o, ch;
 		while (this.zGen > pz - T.AHEAD && !this.hold) {
 			if (!this.job) this.job = this.begin();
-			if (!this.job.sol.run(this.zGen > pz - 70 ? 0 : budget)) break;
+			if (!this.job.sol.run(this.zGen > pz - this.near ? 0 : budget)) break;
 			this.finish();
 			if (budget) break;   // one chunk a frame is plenty
 		}
@@ -549,12 +557,20 @@
 			// driven by where the runner is, not by the clock: the meeting point is exactly the one the solver checked, at any speed
 			if (o.act) { o.off = o.vz * (o.zAct - pz) / o.ch.v; for (j = 0; j < o.cols.length; j++) o.cols[j].off = o.off; }
 		}
+		for (i = 0; i < this.mvs.length; i++) this.mvs[i].mv(this.mvs[i], pz);
 		while (this.chunks.length && this.chunks[0].z1 > pz + 26) {
 			ch = this.chunks.shift(); ch.alive = false;
 			this.cols = this.cols.filter(function (c) { return c.o.ch !== ch; });
 			this.movers = this.movers.filter(function (m) { return m.ch !== ch; });
+			this.mvs = this.mvs.filter(function (c) { return c.o.ch !== ch; });
 			if (this.onDespawn) this.onDespawn(ch);
 		}
+	};
+	// an empty road from z on (a level's checkpoint): what stood there is gone, the director builds anew
+	Run.prototype.clear = function (z) {
+		var self = this;
+		this.chunks.forEach(function (ch) { ch.alive = false; if (self.onDespawn) self.onDespawn(ch); });
+		this.chunks = []; this.cols = []; this.movers = []; this.mvs = []; this.job = null; this.tries = 0; this.script = []; this.zGen = z; this.hold = false; this.coinLane = 1;
 	};
 	// fills the solver's path with coins on the chunks just ahead (the gulls' coin trail, the fountain's coin arc). Returns how many chunks it filled.
 	Run.prototype.shower = function (pz) {
@@ -586,7 +602,7 @@
 	// call once every Track.LD seconds of sim time. Returns 'L' | 'R' | 'J' | 'S' | null.
 	Bot.prototype.decide = function (s, v, horizon) {
 		var all = this.run.cols, src = [], i, c, zf = s.z - v * (horizon || 1.7) - 2;
-		for (i = 0; i < all.length; i++) { c = all[i]; if (!c.dead && (c.o.vz || (c.z1 + c.off > zf && c.z0 + c.off < s.z + 3))) src.push(c); }
+		for (i = 0; i < all.length; i++) { c = all[i]; if (!c.dead && (c.o.vz || c.mv || (c.z1 + c.off > zf && c.z0 + c.off < s.z + 3))) src.push(c); }
 		var sol = new Solver(cloneCols(src, s.z, v, this.cols), {v: v, z0: s.z, z1: zf + 2, origins: [S.copy(s)], pathOrigin: 0, pref: this.pref});
 		sol.run(0);
 		var nd = sol.best || sol.deep;

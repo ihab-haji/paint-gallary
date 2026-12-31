@@ -39,12 +39,15 @@ window.KC = window.KC || {};
 	let bannerBusy = false;
 	// the adventure row: hearts, and what is being collected in this world (or the boss's bells)
 	const QICON = {fish: 'fish', egg: 'egg', gear: 'cog', bell: 'bell'};
-	const HINT = {pit: 'arrow-up', raft: 'raft', wind: 'wind', chased: 'ball', spring: 'spring', drop: 'drop', tiny: 'tiny', giant: 'giant', maze: 'lanes', dino: 'dino', portal: 'portal', moon: 'moon', jet: 'jetpack', cart: 'cart', octo: 'octo', robot: 'robot'};
+	const HINT = {pit: 'arrow-up', raft: 'raft', wind: 'wind', chased: 'ball', spring: 'spring', drop: 'drop', tiny: 'tiny', giant: 'giant', maze: 'lanes', dino: 'dino', portal: 'portal', moon: 'moon', jet: 'jetpack', cart: 'cart', octo: 'octo', robot: 'robot',
+		cross: 'fcart', catcart: 'cat', park: 'fcart', hop: 'orange', machine: 'button', follow: 'melon', slip: 'banana', topple: 'crates', chain: 'button', copycat: 'robot', awning: 'zone-market', pizza: 'pizza', frisbee: 'pizza', bubble: 'shield', ducks: 'duck', duck: 'duck'};
 	const BELLS = 2; // enough to win a boss over (game.js onMark)
 	let hearts = -1;
 	let quest = null;
 	let bells = -1; // -1: no boss around
 	let oops = 0;
+	let lvl = null; // in an adventure level: its last 'level' event
+	const GAG = {hatThief: ['monkey', 'h_hat'], ride1: ['cart', 'h_ride_1'], ride2: ['cat', 'h_ride_2'], ride3: ['monkey', 'h_ride_3']};
 
 	function frame() {
 		raf = requestAnimationFrame(frame);
@@ -78,7 +81,8 @@ window.KC = window.KC || {};
 			else extra.push({id, left, dur: v.dur});
 		});
 		powers((st.powerups || []).concat(extra));
-		raceTick(st.distance || 0);
+		if (lvl) $('race').style.setProperty('--p', (st.progress || 0).toFixed(3));
+		else raceTick(st.distance || 0);
 	}
 
 	/* ---------- the adventure: hearts, collecting, the choice of roads, first-time hints, bosses ---------- */
@@ -105,6 +109,27 @@ window.KC = window.KC || {};
 		[...el.children].forEach((x, i) => x.classList.toggle('off', i >= q.got));
 		if (pop && q.got) bounce(el.children[q.got - 1], 'gain');
 		el.setAttribute('aria-label', UI().t('q_' + q.kind) + ' ' + q.got + '/' + q.need);
+	}
+	/* ---------- an adventure level: its acts, golden pineapples and chain reactions ---------- */
+	function row(el, pic, got, need, label, pop) {
+		el.hidden = false;
+		if (el.children.length !== need) el.innerHTML = Array(need).fill(UI().icon(pic)).join('');
+		[...el.children].forEach((x, i) => x.classList.toggle('off', i >= got));
+		if (pop && got && got <= need) bounce(el.children[got - 1], 'gain');
+		el.setAttribute('aria-label', UI().t(label) + ' ' + Math.min(got, need) + '/' + need);
+	}
+	function level(d) {
+		lvl = d;
+		row($('quest'), 'pineapple', d.golds, 3, 'st_gold', d.state === 'gold');
+		row($('tricks'), 'button', d.tricks, d.need, 'st_trick', d.state === 'trick');
+		if (d.state === 'act') cue('zone-market', d.act ? 'v_act_' + d.act : 'v_lv_' + d.id, 'zone');
+		else if (d.state === 'rescue') cue('shield', 'v_rescue');
+		else if (d.state === 'gold') say('v_gold');
+		else if (d.state === 'done') {
+			$('race').style.setProperty('--p', 1);
+			cue('party', 'v_won', 'gold');
+			UI().confetti({particleCount: 120, spread: 100, origin: {x: 0.5, y: 0.3}});
+		}
 	}
 	const say = (id, force) => KC.Audio && KC.Audio.say && KC.Audio.say(id, force);
 	// a picture, a short line for parents, and the same line spoken; it goes to the front: it is about what comes next
@@ -162,11 +187,18 @@ window.KC = window.KC || {};
 	/* ---------- race to the best distance: the kid's face slides toward the crown ---------- */
 	function raceStart() {
 		const kid = KC.Store.kid;
+		$('raceGoal').src = 'img/ui/' + (lvl ? 'flag' : 'crown') + '.svg';
+		$('race').classList.toggle('acts', !!lvl);
 		race.best = (KC.Store.bestDist || {})[kid] || 0;
 		race.passed = false;
 		race.shown = -1;
 		const el = $('race');
-		el.hidden = race.best < 50;
+		el.hidden = !lvl && race.best < 50;
+		if (lvl) {
+			race.best = 0;
+			$('raceN').textContent = '';
+			el.setAttribute('aria-label', UI().t('lv_' + lvl.id));
+		}
 		el.classList.remove('passed');
 		$('raceFace').src = UI().kidOf(kid).portrait;
 		el.style.setProperty('--kid', UI().kidOf(kid).color);
@@ -460,7 +492,8 @@ window.KC = window.KC || {};
 		if (kind === tutStep) hideTut();
 	}
 
-	function start() {
+	function start(levelId) {
+		lvl = levelId ? {id: levelId} : null;
 		shown.score = shown.coins = shown.mult = -1;
 		shown.kilo = 0;
 		chips.forEach((el) => el.remove());
@@ -469,13 +502,14 @@ window.KC = window.KC || {};
 		bannerQ = [];
 		toastQ = [];
 		const kid = KC.Store.kid;
-		lettersStart(KC.WORDS.en['kid_' + kid] || kid);
+		lettersStart(lvl ? '' : KC.WORDS.en['kid_' + kid] || kid);
 		raceStart();
 		hideTut();
 		hearts = bells = -1;
 		quest = null;
 		oops = 0;
 		questRow();
+		$('tricks').hidden = true;
 		$('fork').hidden = true;
 		$('fork').classList.remove('show');
 		$('gateVeil').classList.remove('on');
@@ -512,6 +546,8 @@ window.KC = window.KC || {};
 			questRow(true);
 		});
 		bus.on('hint', hint);
+		bus.on('level', level);
+		bus.on('gag', (d) => GAG[d.id] && cue(...GAG[d.id]));
 		bus.on('fork', fork);
 		bus.on('gate', () => {
 			$('gateVeil').classList.add('on');
@@ -522,7 +558,7 @@ window.KC = window.KC || {};
 		bus.on('questDone', questDone);
 		bus.on('milestone', () => say('v_good' + (1 + Math.floor(Math.random() * 3))));
 		bus.on('stumble', () => say('v_oops' + (1 + (oops++ % 2))));
-		bus.on('run:start', () => say('v_go'));
+		bus.on('run:start', (d) => d && d.level || say('v_go'));
 		bus.on('gameover', () => say('v_over', true));
 	}
 

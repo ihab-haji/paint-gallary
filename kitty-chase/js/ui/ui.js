@@ -8,7 +8,7 @@ window.KC = window.KC || {};
 	const A = () => KC.Audio;
 	const G = () => KC.Game;
 	const icon = (n, cls = '') => '<img class="ic ' + cls + '" src="img/ui/' + n + '.svg" alt="" draggable="false">';
-	const PANELS = ['missions', 'trophies', 'rewards', 'family', 'settings', 'confirm', 'wardrobe'];
+	const PANELS = ['missions', 'trophies', 'rewards', 'family', 'settings', 'confirm', 'wardrobe', 'levels'];
 	// panes that live inside another screen's board: show('album') opens Trophies on its album tab
 	const ALIAS = {album: ['trophies', 'album'], map: ['family', 'map'], daily: ['missions', 'daily']};
 	const fmt = (n) => Math.floor(n || 0).toLocaleString('en-US');

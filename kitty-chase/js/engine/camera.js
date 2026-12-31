@@ -1,4 +1,4 @@
-/* Kitty Chase — the camera. One rig, five shots: menu drift, showroom, intro swoop, run chase, game-over orbit.
+/* Kitty Chase — the camera. One rig, six shots: menu drift, showroom, face, intro swoop, run chase, game-over orbit.
    Every shot produces a target pose; changing shot blends from the pose on screen, so there is never a cut.
    All smoothing is KC.damp (frame-rate independent). Portrait screens get a higher, further camera so all three lanes fit. */
 (function () {
@@ -13,6 +13,7 @@
 	C.setMode = function (mode, dur, swoop, f) {
 		st.from.p.copy(st.cur.p); st.from.l.copy(st.cur.l); st.from.f = st.cur.f;
 		st.mode = mode; st.blend = st.first ? 1 : 0; st.dur = dur || 1; st.swoop = swoop || 0;
+		st.zoom = mode === 'face' || st.face; st.face = mode === 'face' ? f : null;
 		if (mode === 'over' && f) { st.ot = 0; st.ang = Math.atan2(st.cur.p.x - f.x, st.cur.p.z - f.z); st.rad = Math.max(3, Math.min(9, Math.hypot(st.cur.p.x - f.x, st.cur.p.z - f.z))); st.oh = st.cur.p.y - f.y; }
 		if (mode === 'run' && f) { st.cx = f.x * 0.62; st.fl = f.floor; st.jy = 0; }
 	};
@@ -43,6 +44,11 @@
 		} else if (st.mode === 'showroom') {
 			k = port ? 1.3 : 1;
 			to.p.set(f.x + Math.sin(t * 0.2) * 0.3, 1.6, f.z + 5.7 * k); to.l.set(f.x, port ? 0.98 : 0.66, f.z + 0.2); to.f = port ? 48 : 34;
+		} else if (st.mode === 'face') {
+			// straight on through a long lens: at six metres the face keeps the proportions of its (orthographic) reference picture
+			k = st.face; hgt = k.root.position.y + k.face.y; dist = 6;
+			to.p.set(k.root.position.x, hgt, k.root.position.z + dist); to.l.set(k.root.position.x, hgt, k.root.position.z);
+			to.f = Math.atan(Math.max(k.face.h, k.face.w / C.aspect) / 2 / (dist - 0.08)) * 360 / Math.PI;
 		} else {   // 'over': a slow swing from side to side in front of the kid and the cat (never round the back, never into a wall)
 			st.ot = (st.ot || 0) + dt; st.ang = KC.damp(st.ang, Math.sin(st.ot * (C.calm ? 0.14 : 0.3)) * 0.8, 1.4, dt); st.rad = KC.damp(st.rad, port ? 6.6 : 4.6, 1.6, dt); st.oh = KC.damp(st.oh, 1.65, 1.6, dt);
 			to.p.set(f.x + Math.sin(st.ang) * st.rad, f.y + st.oh, f.z + Math.cos(st.ang) * st.rad); to.l.set(f.x, f.y + 0.62, f.z); to.f = port ? 50 : 40;
@@ -52,7 +58,7 @@
 		if (st.first) { st.first = false; st.blend = 1; }
 		if (st.blend < 1) st.blend = Math.min(1, st.blend + dt / st.dur);
 		k = st.blend; k = k * k * k * (k * (k * 6 - 15) + 10);
-		cur.p.lerpVectors(st.from.p, to.p, k); cur.l.lerpVectors(st.from.l, to.l, k); cur.f = st.from.f + (to.f - st.from.f) * k;
+		cur.p.lerpVectors(st.from.p, to.p, k); cur.l.lerpVectors(st.from.l, to.l, k); cur.f = st.zoom ? st.from.f * Math.pow(to.f / st.from.f, k) : st.from.f + (to.f - st.from.f) * k;   // a steady zoom into and out of the face
 		if (st.swoop && k < 1) { cur.p.x += Math.sin(Math.PI * k) * st.swoop * 2.2; cur.p.y -= Math.sin(Math.PI * k) * st.swoop * 0.35; }
 		cam.position.copy(cur.p);
 		if (st.shake > 0.001) { cam.position.x += Math.sin(t * 71) * st.shake; cam.position.y += Math.sin(t * 93 + 1.3) * st.shake * 0.7; st.shake = KC.damp(st.shake, 0, 9, dt); }

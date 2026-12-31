@@ -63,7 +63,10 @@
 		</nav>
 		<div class="play-zone"><div class="pz">
 			<button class="lvl-badge" data-act="wardrobe" id="lvlBadge" type="button"><span class="lvl-star"><img class="ic " src="img/ui/star.svg" alt="" draggable="false"><b class="num" id="lvlNum">1</b></span><span class="bar-track"><i class="bar-fill" id="lvlFill"></i></span></button>
+			<div class="play-row">
 			<button class="tb tb-yellow tb-xl" data-act="play" id="playBtn" type="button"><span class="tb-face"><img class="ic " src="img/ui/play.svg" alt="" draggable="false"><b data-t="play"></b></span></button>
+			<button class="rb lg adv-btn" data-act="levels" type="button"><span class="rb-face"><img class="ic " src="img/ui/zone-market.svg" alt="" draggable="false"></span><i class="cap" data-t="levels"></i><i class="dot" id="advDot" hidden></i></button>
+			</div>
 		</div>		</div>
 	</section>
 
@@ -83,6 +86,19 @@
 			<div class="nameplate" id="kidPlate"><b id="kidName"></b><i class="picked" id="kidPicked" hidden><img class="ic " src="img/ui/check.svg" alt="" draggable="false"></i></div>
 			<div class="dots" id="kidDots" aria-hidden="true"></div>
 			<button class="tb tb-green tb-lg" data-act="pickKid" id="pickBtn" type="button"><span class="tb-face"><img class="ic " src="img/ui/check.svg" alt="" draggable="false"><b data-t="thisIsMe"></b></span></button>
+		</div>
+	</section>
+
+	<!-- ============ LEVELS: which adventure, and how hard ============ -->
+	<section class="screen panel-screen" id="levels" aria-labelledby="levelsTitle">
+		<div class="board">
+			<h2 class="ribbon" id="levelsTitle"><span id="lvName"></span></h2>
+			<button class="rb sm close" data-act="back" data-ta="close" type="button"><span class="rb-face"><img class="ic " src="img/ui/close.svg" alt="" draggable="false"></span></button>
+			<div class="lv-poster" id="lvPoster"><img id="lvPic" src="img/levels/market.jpg" alt="" draggable="false"></div>
+			<div class="lv-stars" id="lvStars" role="img"></div>
+			<div class="lv-hard" id="lvHard" role="radiogroup" data-ta="howHard"></div>
+			<p class="lv-hint" id="lvHint" aria-live="polite"></p>
+			<button class="tb tb-green tb-lg" data-act="goLevel" data-focus type="button"><span class="tb-face"><img class="ic " src="img/ui/play.svg" alt="" draggable="false"><b data-t="goLevel"></b></span></button>
 		</div>
 	</section>
 
@@ -242,12 +258,12 @@
 		<div class="hud-top">
 			<button class="rb sm" data-act="pause" data-ta="pause" type="button"><span class="rb-face"><img class="ic " src="img/ui/pause.svg" alt="" draggable="false"></span></button>
 			<div class="powers" id="powers"></div>
-			<div class="advbox"><div class="hearts" id="hearts" role="img"></div><div class="quest" id="quest" role="img" hidden></div></div>
+			<div class="advbox"><div class="hearts" id="hearts" role="img"></div><div class="quest" id="quest" role="img" hidden></div><div class="quest" id="tricks" role="img" hidden></div></div>
 			<span class="grow"></span>
 			<div class="scorebox">
 				<div class="score-line"><b class="mult-badge" id="hudMult"><span class="num">x1</span></b><b class="score num" id="hudScore">0</b></div>
 				<div class="coin-line" id="hudCoinLine"><img class="ic " src="img/ui/coin.svg" alt="" draggable="false"><b class="num" id="hudCoins">0</b></div>
-				<div class="race" id="race" hidden><span class="race-track"><i class="race-fill"></i><i class="race-kid"><img alt="" id="raceFace" src="img/ui/heroes.svg" draggable="false"></i></span><img class="ic race-goal" src="img/ui/crown.svg" alt="" draggable="false"><b class="num race-n" id="raceN"></b></div>
+				<div class="race" id="race" hidden><span class="race-track"><i class="race-fill"></i><i class="race-kid"><img alt="" id="raceFace" src="img/ui/heroes.svg" draggable="false"></i></span><img class="ic race-goal" id="raceGoal" src="img/ui/crown.svg" alt="" draggable="false"><b class="num race-n" id="raceN"></b></div>
 				<div class="letters" id="letters" hidden></div>
 				<div class="toast" id="toast" aria-live="polite"></div>
 			</div>
@@ -281,7 +297,8 @@
 	<!-- ============ GAME OVER (the kid cuddles the cat in 3D behind) ============ -->
 	<section class="screen panel-screen" id="over" aria-labelledby="overTitle">
 		<div class="board">
-			<h2 class="ribbon" id="overTitle"><span data-t="greatRun"></span></h2>
+			<h2 class="ribbon" id="overTitle"><span id="overWord" data-t="greatRun"></span></h2>
+			<div class="lv-stars" id="overStars" role="img" hidden></div>
 			<div class="final">
 				<b class="final-score num" id="finalScore">0</b>
 				<span class="best-line" id="bestLine"><img class="ic " src="img/ui/star.svg" alt="" draggable="false"><b class="num" id="overBest">0</b></span>
@@ -296,6 +313,7 @@
 			<ol class="mchips" id="overMissions"></ol>
 			<div class="over-actions">
 				<button class="tb tb-yellow tb-lg" data-act="again" id="againBtn" type="button"><span class="tb-face"><img class="ic " src="img/ui/replay.svg" alt="" draggable="false"><b data-t="playAgain"></b></span></button>
+				<button class="tb tb-teal tb-md" data-act="harder" id="harderBtn" type="button" hidden><span class="tb-face"><img class="ic " src="img/ui/skates.svg" alt="" draggable="false"><b data-t="harder"></b></span></button>
 				<button class="rb" data-act="changeHero" type="button"><span class="rb-face"><img class="ic " src="img/ui/heroes.svg" alt="" draggable="false"></span><i class="cap" data-t="changeHero"></i></button>
 				<button class="rb" data-act="home" type="button"><span class="rb-face"><img class="ic " src="img/ui/home.svg" alt="" draggable="false"></span><i class="cap" data-t="home"></i></button>
 			</div>
@@ -315,6 +333,8 @@
 	<script src="vendor/basis.js"></script>
 	<script src="js/engine/assets.js"></script>
 	<script src="models/OrbitBoy.v2.js"></script>
+	<!-- Faris's own model: private, so it is missing on the public site and the modelled Faris plays there -->
+	<script src="../yalla-fares/private/fares.v1.js"></script>
 	<script src="js/orbit.js"></script>
 	<script src="assets3d/faris.js"></script>
 	<script src="js/faris.js"></script>
@@ -334,7 +354,10 @@
 	<script src="js/engine/input.js"></script>
 	<script src="js/engine/fx.js"></script>
 	<script src="js/engine/director.js"></script>
+	<script src="js/engine/levels.js"></script>
 	<script src="js/engine/adventure.js"></script>
+	<script src="js/engine/market.js"></script>
+	<script src="js/engine/comedy.js"></script>
 	<script src="js/engine/game.js"></script>
 	<script src="js/ui/store.js"></script>
 	<script src="js/ui/ui.js"></script>

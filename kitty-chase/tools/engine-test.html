@@ -25,14 +25,15 @@
    stub=1 (capsules instead of the kids and the cat)   kid=laith|faris   tutorial=1|0   dist=2500 (start that far in: high speed)
    speed=18 (fixed speed)   only=c10 (one chunk template over and over)   power=flight (first pickup is this one)
    give=magnet,x2 (start with these on)   again=1 (restart after game over: soak test)   bare=1 (no overlay)   audio=1 (load audio.js)
-   Keys: arrows / WASD / space play, P pauses. window.__kc = {info(), g (engine internals), events (bus log counts)}. */
+   level=market (an adventure level)   profile=0..3 (how hard)   ch=bigDuck,slips (only these challenges)
+   match=1 (Faris alone in the approved portrait framing, drawn by the game's own renderer; &state=laugh&t=1 freezes an expression)   Keys: arrows / WASD / space play, P pauses. window.__kc = {info(), g (engine internals), events (bus log counts)}. */
 (function () {
 	var q = new URLSearchParams(location.search), scripts = [], i = 0;
 	if (q.get('bare')) document.body.className = 'bare';
 	if (q.get('audio')) scripts.push('../js/audio.js');
-	if (!q.get('stub')) scripts.push('../models/OrbitBoy.v2.js', '../js/orbit.js', '../assets3d/faris.js', '../js/faris.js', '../js/kids.js', '../assets3d/cat.js', '../js/cat.js');
+	if (!q.get('stub')) scripts.push('../models/OrbitBoy.v2.js', '../../yalla-fares/private/fares.v1.js', '../js/orbit.js', '../assets3d/faris.js', '../js/faris.js', '../js/kids.js', '../assets3d/cat.js', '../js/cat.js');
 	scripts.unshift('../vendor/three-addons.js', '../vendor/basis.js', '../js/engine/assets.js', '../assets3d/env.js', '../assets3d/clouds.js');
-	['look', 'town', 'world', 'track', 'obstacles', 'pickups', 'player', 'camera', 'input', 'fx', 'director', 'adventure', 'game'].forEach(function (n) { scripts.push('../js/engine/' + n + '.js'); });
+	['look', 'town', 'world', 'track', 'obstacles', 'pickups', 'player', 'camera', 'input', 'fx', 'director', 'levels', 'adventure', 'market', 'comedy', 'game'].forEach(function (n) { scripts.push('../js/engine/' + n + '.js'); });
 	// kids.js and cat.js are optional: a script that fails to load is skipped and the engine falls back to its stub
 	(function next() {
 		if (i >= scripts.length) return boot();
@@ -40,17 +41,19 @@
 	})();
 	function boot() {
 		var G = KC.Game, dbg = document.getElementById('dbg'), bar = document.getElementById('bar'), events = {}, frames = 0, last = performance.now(), fps = 0, worst = 0, prevT = last, opt = {};
-		['autoplay', 'stub', 'dist', 'speed', 'only', 'power', 'seed', 'tod', 'surprise', 'gift', 'chase', 'best', 'event', 'realm', 'ch', 'skill', 'classic'].forEach(function (k) { if (q.get(k)) opt[k] = q.get(k); });
+		['autoplay', 'stub', 'dist', 'speed', 'only', 'power', 'seed', 'tod', 'surprise', 'gift', 'chase', 'best', 'event', 'realm', 'ch', 'skill', 'classic', 'profile'].forEach(function (k) { if (q.get(k)) opt[k] = q.get(k); });
 		if (q.get('tutorial') !== null) opt.tutorial = q.get('tutorial') === '1';
 		opt.noAutoPause = !!q.get('autoplay');
-		['run:start', 'coin', 'powerup:start', 'powerup:end', 'nearmiss', 'stumble', 'crash', 'jump', 'slide', 'lane', 'land', 'milestone', 'catspot', 'mult', 'pause', 'resume', 'tutorial', 'gameover', 'load:done', 'surprise', 'zone', 'faster', 'mechanic', 'challenge', 'catCaught', 'bestPassed'].forEach(function (n) {
+		['run:start', 'coin', 'powerup:start', 'powerup:end', 'nearmiss', 'stumble', 'crash', 'jump', 'slide', 'lane', 'land', 'milestone', 'catspot', 'mult', 'pause', 'resume', 'tutorial', 'gameover', 'load:done', 'surprise', 'zone', 'faster', 'mechanic', 'challenge', 'catCaught', 'bestPassed', 'level', 'gag', 'hint'].forEach(function (n) {
 			KC.bus.on(n, function (d) { events[n] = (events[n] || 0) + 1; (events.data = events.data || {})[n] = d; if (n === 'surprise') (events.kinds = events.kinds || {})[d.kind + ':' + d.id] = 1; if (n === 'gameover') { events.last = d; if (q.get('again')) setTimeout(function () { G.quit(); G.start(); }, 2500); } });
 		});
 		window.__kc = {info: function () { var o = G.info(); o.fps = fps; o.worstMs = worst; o.stats = G.stats; return o; }, g: G.debug, events: events, error: null};
 		G.settings({quality: q.get('quality') || 'auto', dpr: q.get('dpr') ? +q.get('dpr') : undefined});
 		if (q.get('kid')) G.setKid(q.get('kid'));
+		if (q.get('level')) G.setLevel(q.get('level'));
 		G.setMode(q.get('mode') || 'menu');
 		G.init(document.getElementById('stage'), opt).then(function () {
+			if (q.get('match')) match();
 			window.__kc.ready = true;
 			if (q.get('give')) KC.bus.on('run:start', function () { setTimeout(function () { q.get('give').split(',').forEach(function (id) { KC.Player.give(id); }); }, 1200); });
 			if (q.get('give') && q.get('mode') === 'run') setTimeout(function () { q.get('give').split(',').forEach(function (id) { KC.Player.give(id); }); }, 1500);
@@ -62,6 +65,21 @@
 		].concat(KC.Track.POWERS.map(function (id) { return [id, function () { KC.Player.give(id); }]; })).forEach(function (b) {
 			var el = document.createElement('button'); el.textContent = b[0]; el.onclick = b[1]; bar.appendChild(el);
 		});
+		// the camera of FaresMatch/FaresPortrait.js, 3 m in front of him: compare with FaresMatch/FaresReference.html (tools/fares-match.html shows both)
+		function match() {
+			var g = G.debug, c = new THREE.OrthographicCamera(), k, s, i;
+			g.kids.faris.root.removeFromParent();
+			k = g.kids.faris = KC.Kids.build('faris'); g.scene.add(k.root); k.update(1e-6); s = k.height / 1.03;
+			if (q.get('state')) { k.play(q.get('state')); for (i = 0; i < Math.round((+q.get('t') || 0) * 60); i++) k.update(1 / 60); }
+			k.update = function () {};
+			G.settings({dpr: 2});
+			KC.Cam.update = function () {
+				var a = KC.Cam.aspect, h = Math.max(0.348, 0.225 / a) * s;
+				g.camera = c; g.kids.laith.root.visible = g.cat.root.visible = false;
+				k.root.visible = true; k.root.position.set(0, 0, -6); k.root.rotation.y = Math.PI; k.root.scale.setScalar(1);
+				c.position.set(0, 0.881 * s, 3 * s - 6); c.left = -h * a / 2; c.right = h * a / 2; c.top = h / 2; c.bottom = -h / 2; c.near = 0.02; c.far = 400; c.updateProjectionMatrix();
+			};
+		}
 		(function tick(now) {
 			requestAnimationFrame(tick);
 			var d = now - prevT; prevT = now; if (d > worst) worst = d;
